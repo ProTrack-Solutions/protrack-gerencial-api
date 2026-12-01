@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/normalize"
 
 	pgconv "github.com/ProTrack-Solutions/protrack-api/internal/adapters/pgtype"
 	"github.com/ProTrack-Solutions/protrack-api/internal/auth/adapters/jwt"
@@ -33,6 +34,8 @@ func NewService(repo *repository.Repository, cfg *config.Config, jwtManager *jwt
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (*domain.LoginResponse, error) {
+	email = normalize.Email(email)
+
 	admin, err := s.repo.GetPlatformAdminByEmail(ctx, email)
 	if err != nil {
 		return nil, errors.New("invalid credentials")

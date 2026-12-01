@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/normalize"
 
 	pgconv "github.com/ProTrack-Solutions/protrack-api/internal/adapters/pgtype"
 	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/validate"
@@ -45,6 +46,8 @@ func (s *Service) CreateCompany(
 	ctx context.Context,
 	req domain.CreateCompanyParams,
 ) (domain.CompanyResponse, error) {
+	req.Normalize()
+
 	typeDocument, err := validate.ValidateDocument(req.Document)
 	if err != nil {
 		return domain.CompanyResponse{}, err
@@ -89,6 +92,8 @@ func (s *Service) DeleteCompany(ctx context.Context, req domain.DeleteCompanyPar
 }
 
 func (s *Service) GetCompanyByDocument(ctx context.Context, document string) (domain.CompanyResponse, error) {
+	document = normalize.Document(document)
+
 	_, err := validate.ValidateDocument(document)
 	if err != nil {
 		return domain.CompanyResponse{}, err
@@ -247,6 +252,8 @@ func (s *Service) SetCompanyStatus(ctx context.Context, req domain.SetCompanySta
 }
 
 func (s *Service) UpdateCompany(ctx context.Context, id uuid.UUID, req domain.UpdateCompanyRequest) (domain.CompanyResponse, error) {
+	req.Normalize()
+
 	currentCompany, err := s.repo.GetCompanyByID(ctx, pgconv.ParseUUIDToPgType(id))
 	if err != nil {
 		return domain.CompanyResponse{}, err
@@ -303,6 +310,8 @@ func (s *Service) UpdateCompany(ctx context.Context, id uuid.UUID, req domain.Up
 }
 
 func (s *Service) CreateCompanyTx(ctx context.Context, tx db.DBTX, req domain.CreateCompanyParams) (uuid.UUID, error) {
+	req.Normalize()
+
 	typeDocument, err := validate.ValidateDocument(req.Document)
 	if err != nil {
 		return uuid.Nil, err
