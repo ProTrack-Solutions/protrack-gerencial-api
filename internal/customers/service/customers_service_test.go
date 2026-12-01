@@ -194,16 +194,17 @@ func TestGetCustomerByCPF_Success(t *testing.T) {
 
 	expected := buildDbCustomer(id, companyID, createdBy)
 
+	// A busca recebe o CPF com máscara e consulta o banco só com dígitos
 	repo.EXPECT().
-		GetCustomerByCPF(gomock.Any(), cpf).
+		GetCustomerByCPF(gomock.Any(), "12345678900").
 		Return(expected, nil)
 
 	resp, err := svc.GetCustomerByCPF(context.Background(), cpf)
 	if err != nil {
 		t.Fatalf("esperava nil, obteve: %v", err)
 	}
-	if resp.Cpf != cpf {
-		t.Errorf("Cpf: esperava '%s', obteve '%s'", cpf, resp.Cpf)
+	if resp.Cpf != expected.Cpf {
+		t.Errorf("Cpf: esperava '%s', obteve '%s'", expected.Cpf, resp.Cpf)
 	}
 	if resp.ID != id {
 		t.Errorf("ID incorreto")

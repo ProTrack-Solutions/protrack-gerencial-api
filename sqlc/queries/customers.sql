@@ -143,6 +143,16 @@ WHERE c.company_id = $1
         OR c.email ILIKE '%' || sqlc.arg(search)::text || '%'
         OR c.whatsapp ILIKE '%' || sqlc.arg(search)::text || '%'
         OR c.mobile_phone ILIKE '%' || sqlc.arg(search)::text || '%'
+        -- CPF e telefones são gravados só com dígitos: busca digitada com máscara
+        -- ("123.456", "(11) 9876") também precisa encontrar
+        OR (
+            regexp_replace(sqlc.arg(search)::text, '\D', '', 'g') <> ''
+            AND (
+                c.cpf LIKE '%' || regexp_replace(sqlc.arg(search)::text, '\D', '', 'g') || '%'
+                OR c.whatsapp LIKE '%' || regexp_replace(sqlc.arg(search)::text, '\D', '', 'g') || '%'
+                OR c.mobile_phone LIKE '%' || regexp_replace(sqlc.arg(search)::text, '\D', '', 'g') || '%'
+            )
+        )
     )
     AND (sqlc.narg(start_date)::date IS NULL OR c.created_at >= sqlc.narg(start_date)::date)
     AND (sqlc.narg(end_date)::date IS NULL OR c.created_at < (sqlc.narg(end_date)::date + INTERVAL '1 day'))
