@@ -73,6 +73,21 @@ func (mr *MockRepositoryInterfaceMockRecorder) CountLowStockProductsByCompany(ct
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountLowStockProductsByCompany", reflect.TypeOf((*MockRepositoryInterface)(nil).CountLowStockProductsByCompany), ctx, companyId)
 }
 
+// ListLowStockSummaryGlobal mocks base method.
+func (m *MockRepositoryInterface) ListLowStockSummaryGlobal(ctx context.Context) ([]db.ListLowStockSummaryGlobalRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListLowStockSummaryGlobal", ctx)
+	ret0, _ := ret[0].([]db.ListLowStockSummaryGlobalRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListLowStockSummaryGlobal indicates an expected call of ListLowStockSummaryGlobal.
+func (mr *MockRepositoryInterfaceMockRecorder) ListLowStockSummaryGlobal(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListLowStockSummaryGlobal", reflect.TypeOf((*MockRepositoryInterface)(nil).ListLowStockSummaryGlobal), ctx)
+}
+
 // CountProducts mocks base method.
 func (m *MockRepositoryInterface) CountProducts(ctx context.Context, companyId pgtype.UUID) (int64, error) {
 	m.ctrl.T.Helper()

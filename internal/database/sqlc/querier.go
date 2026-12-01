@@ -336,6 +336,10 @@ type Querier interface {
 	ListItemsByDate(ctx context.Context, arg ListItemsByDateParams) ([]ListItemsByDateRow, error)
 	ListItemsBySaleForRestock(ctx context.Context, saleID pgtype.UUID) ([]ListItemsBySaleForRestockRow, error)
 	ListItemsFromPendingSale(ctx context.Context, saleID pgtype.UUID) ([]ListItemsFromPendingSaleRow, error)
+	// Resumo diário do alerta de estoque baixo, uma linha por empresa ativa com
+	// algum produto abaixo do limite low_stock (padrão 5). Produtos a granel não
+	// têm saldo controlado e ficam de fora. sample_names traz os 3 mais críticos.
+	ListLowStockSummaryGlobal(ctx context.Context) ([]ListLowStockSummaryGlobalRow, error)
 	ListModelVariations(ctx context.Context, arg ListModelVariationsParams) ([]ListModelVariationsRow, error)
 	ListModules(ctx context.Context) ([]Module, error)
 	ListModulesByDepartment(ctx context.Context, departmentID pgtype.UUID) ([]Module, error)
