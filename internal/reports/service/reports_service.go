@@ -137,6 +137,20 @@ func (s *Service) GenerateReport(ctx context.Context, companyId uuid.UUID, req d
 	return report, nil
 }
 
+// CompanyClock devolve o nome da empresa e o horário atual no fuso dela.
+// Usado por quem precisa saber "que dia é hoje" para a empresa (ex.: assistente).
+func (s *Service) CompanyClock(ctx context.Context, companyId uuid.UUID) (string, time.Time, error) {
+	company, err := s.repo.ReportCompanyHeader(ctx, pgconv.ParseUUIDToPgType(companyId))
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	loc, err := time.LoadLocation(company.Timezone)
+	if err != nil {
+		loc, _ = time.LoadLocation(defaultTimezone)
+	}
+	return company.CompanyName, s.now().In(loc), nil
+}
+
 // parsePeriod valida o período e devolve [start, end) — end já é o dia
 // seguinte à data final informada.
 func parsePeriod(startStr, endStr string, today time.Time) (time.Time, time.Time, error) {

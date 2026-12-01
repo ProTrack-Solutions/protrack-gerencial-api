@@ -59,6 +59,14 @@ type Config struct {
 	MetaWebhookVerifyToken       string
 	MetaAppSecret                string
 	StripeWhatsappOveragePriceID string
+
+	// Assistente gerencial (IA local via Ollama)
+	OllamaURL               string
+	OllamaModel             string
+	OllamaThink             string
+	OllamaNumCtx            int
+	AssistantTimeoutSeconds int
+	AssistantMaxConcurrent  int
 }
 
 func LoadConfig() (*Config, error) {
@@ -103,6 +111,12 @@ func LoadConfig() (*Config, error) {
 		MetaWebhookVerifyToken:       getEnv("META_WEBHOOK_VERIFY_TOKEN"),
 		MetaAppSecret:                getEnv("META_APP_SECRET"),
 		StripeWhatsappOveragePriceID: getEnv("STRIPE_WHATSAPP_OVERAGE_PRICE_ID"),
+		OllamaURL:                    getEnvDefault("OLLAMA_URL", "http://localhost:11434"),
+		OllamaModel:                  getEnvDefault("OLLAMA_MODEL", "gpt-oss:20b"),
+		OllamaThink:                  getEnvDefault("OLLAMA_THINK", "low"),
+		OllamaNumCtx:                 getEnvInt("OLLAMA_NUM_CTX", 16384),
+		AssistantTimeoutSeconds:      getEnvInt("ASSISTANT_TIMEOUT_SECONDS", 180),
+		AssistantMaxConcurrent:       getEnvInt("ASSISTANT_MAX_CONCURRENT", 1),
 	}
 
 	return config, nil
@@ -120,6 +134,25 @@ func getEnv(key string) string {
 	}
 
 	return ""
+}
+
+func getEnvDefault(key, def string) string {
+	if value := getEnv(key); value != "" {
+		return value
+	}
+	return def
+}
+
+func getEnvInt(key string, def int) int {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return def
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		return def
+	}
+	return n
 }
 
 func getEnvBool(key string) bool {

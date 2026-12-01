@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	assistantHandler "github.com/ProTrack-Solutions/protrack-api/internal/assistant/handler"
+	assistantLLM "github.com/ProTrack-Solutions/protrack-api/internal/assistant/llm"
+	assistantService "github.com/ProTrack-Solutions/protrack-api/internal/assistant/service"
 	"net/http"
 	"os"
 	"os/signal"
@@ -348,6 +351,20 @@ func main() {
 	paymentHistoryService := paymentHistoryService.NewService(paymentHistoryRepository, db.Pool)
 	paymentsService := paymentsService.NewService(db.Pool, paymentHistoryService, accountsReceivableService, customersService, salesService)
 	reportsService := reportsService.NewService(reportsRepository.NewRepository(db.Pool))
+	assistantService := assistantService.NewService(
+		assistantLLM.NewOllama(assistantLLM.OllamaConfig{
+			BaseURL: cfg.OllamaURL,
+			Model:   cfg.OllamaModel,
+			Think:   cfg.OllamaThink,
+			NumCtx:  cfg.OllamaNumCtx,
+		}),
+		reportsService,
+		assistantService.NewSettingsAdapter(companySettingsService),
+		assistantService.Config{
+			Timeout:       time.Duration(cfg.AssistantTimeoutSeconds) * time.Second,
+			MaxConcurrent: cfg.AssistantMaxConcurrent,
+		},
+	)
 	purchasesService := purchasesService.NewService(purchasesRepository.NewRepository(db.Pool), db.Pool, subscriptionsService, plansService)
 	purchasesService.SetPublisher(rabbitmq.NewPublisher(ch))
 	saleReturnsService := saleReturnsService.NewService(saleReturnsRepository.NewRepository(db.Pool), db.Pool)
@@ -379,6 +396,7 @@ func main() {
 	accountsReceivableHandler := accountsReceivableHandler.NewHandler(accountsReceivableService, jwtManager, blacklist, discordLogger, departmentModulesService)
 	paymentsHandler := paymentsHandler.NewHandler(paymentsService, jwtManager, blacklist, departmentModulesService)
 	reportsHandler := reportsHandler.NewHandler(reportsService, jwtManager, blacklist, departmentModulesService)
+	assistantHandler := assistantHandler.NewHandler(assistantService, jwtManager, blacklist, departmentModulesService)
 	purchasesHandler := purchasesHandler.NewHandler(purchasesService, jwtManager, blacklist, departmentModulesService)
 	saleReturnsHandler := saleReturnsHandler.NewHandler(saleReturnsService, jwtManager, blacklist, departmentModulesService)
 	customerProfileHandler := customerProfileHandler.NewHandler(customerProfileService, jwtManager, blacklist, departmentModulesService)
@@ -412,6 +430,7 @@ func main() {
 	accountsReceivableHandler.RegisterRoute(api)
 	paymentsHandler.RegisterRoute(api)
 	reportsHandler.RegisterRoutes(api)
+	assistantHandler.RegisterRoutes(api)
 	purchasesHandler.RegisterRoutes(api)
 	saleReturnsHandler.RegisterRoutes(api)
 	customerProfileHandler.RegisterRoutes(api)
