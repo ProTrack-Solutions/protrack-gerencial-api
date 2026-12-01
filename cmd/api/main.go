@@ -130,6 +130,7 @@ import (
 	vendorsRepository "github.com/ProTrack-Solutions/protrack-api/internal/vendors/repository"
 	vendorsService "github.com/ProTrack-Solutions/protrack-api/internal/vendors/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/worker"
+	workerHandler "github.com/ProTrack-Solutions/protrack-api/internal/worker/handler"
 	"github.com/gin-contrib/cors"
 
 	"github.com/gin-gonic/gin"
@@ -392,6 +393,14 @@ func main() {
 	modulesHandler := modulesHandler.NewHandler(modulesService, jwtManager, blacklist)
 	departmentModulesHandler := departmentModulesHandler.NewHandler(departmentModulesService, jwtManager, blacklist)
 
+	// Jobs agendados que também podem ser disparados por um platform admin
+	// (POST /api/v1/admin/workers/:job/run ou scripts/run-worker.sh)
+	workerRunner := worker.NewRunner()
+	workerRunner.Register(worker.JobOverdueSales, worker.OverdueSalesJob(salesService, ch, discordLogger))
+	workerRunner.Register(worker.JobBillsPayableOverdue, worker.BillsPayableOverdueJob(billsPayableService, discordLogger))
+	workerRunner.Register(worker.JobLowStock, worker.LowStockJob(productsService, ch, discordLogger))
+	workerHandler := workerHandler.NewHandler(workerRunner, jwtManager, blacklist, discordLogger)
+
 	api := r.Group("/api/v1")
 	usersHandler.RegisterRoutes(api)
 	companiesHandler.RegisterRoutes(api)
@@ -429,13 +438,15 @@ func main() {
 	companySettingsHandler.RegisterRoute(api)
 	modulesHandler.RegisterRoutes(api)
 	departmentModulesHandler.RegisterRoute(api)
+	workerHandler.RegisterRoutes(api)
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
-	worker.StartOverdueMonitor(salesService, ch, discordLogger)
-	worker.StartBillPayableOverdueMonitor(billsPayableService, discordLogger)
+	worker.StartOverdueMonitor(workerRunner, discordLogger)
+	worker.StartBillPayableOverdueMonitor(workerRunner, discordLogger)
+	worker.StartLowStockMonitor(workerRunner, discordLogger)
 	worker.StartWhatsAppUsageSyncWorker(subscriptionsService, metaWhatsappService, plansService, discordLogger)
 	consumers.StartWhatsAppConsumer(ch, metaWhatsappService)
 	consumers.StartAnnouncementsConsumer(ch, annountmentsService)

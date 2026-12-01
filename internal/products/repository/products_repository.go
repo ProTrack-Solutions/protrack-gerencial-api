@@ -108,6 +108,10 @@ func (r *Repository) CountLowStockProductsByCompany(ctx context.Context, company
 	return r.queries().CountLowStockProductsByCompany(ctx, companyId)
 }
 
+func (r *Repository) ListLowStockSummaryGlobal(ctx context.Context) ([]db.ListLowStockSummaryGlobalRow, error) {
+	return r.queries().ListLowStockSummaryGlobal(ctx)
+}
+
 func (r *Repository) GetGeneralTotalStockValue(ctx context.Context, companyId pgtype.UUID) (float64, error) {
 	return r.queries().GetGeneralTotalStockValue(ctx, companyId)
 }
