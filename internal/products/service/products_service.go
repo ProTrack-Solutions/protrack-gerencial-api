@@ -41,6 +41,7 @@ type RepositoryInterface interface {
 	ListProductsByCompanyPaginated(ctx context.Context, arg db.ListProductsByCompanyPaginatedParams) ([]db.ListProductsByCompanyPaginatedRow, error)
 	CountProductsByCompany(ctx context.Context, companyID pgtype.UUID) (int64, error)
 	CountLowStockProductsByCompany(ctx context.Context, companyId pgtype.UUID) (int64, error)
+	ListLowStockSummaryGlobal(ctx context.Context) ([]db.ListLowStockSummaryGlobalRow, error)
 	GetGeneralTotalStockValue(ctx context.Context, companyId pgtype.UUID) (float64, error)
 	GetGlobalTotalStockQuantity(ctx context.Context, companyId pgtype.UUID) (int32, error)
 	ListStockEntries(ctx context.Context, arg db.ListStockEntriesParams) ([]db.ListStockEntriesRow, error)

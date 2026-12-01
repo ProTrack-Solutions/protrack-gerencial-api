@@ -607,6 +607,73 @@ func (q *Queries) IncrementStock(ctx context.Context, arg IncrementStockParams) 
 	return err
 }
 
+const listLowStockSummaryGlobal = `-- name: ListLowStockSummaryGlobal :many
+WITH thresholds AS (
+    SELECT c.id AS company_id,
+        COALESCE((
+            SELECT (cs.value #>> '{}')::numeric
+            FROM company_settings cs
+            WHERE cs.company_id = c.id
+                AND cs.key = 'low_stock'
+        ), 5) AS threshold
+    FROM companies c
+    WHERE c.deleted_at IS NULL
+        AND c.status = 'ACTIVE'
+),
+low AS (
+    SELECT p.company_id,
+        p.name,
+        p.quantity,
+        ROW_NUMBER() OVER (PARTITION BY p.company_id ORDER BY p.quantity ASC, p.name ASC) AS rn
+    FROM products p
+        INNER JOIN thresholds t ON t.company_id = p.company_id
+    WHERE p.deleted_at IS NULL
+        AND p.sell_in_bulk = FALSE
+        AND p.quantity < t.threshold
+)
+SELECT company_id,
+    (COUNT(*) FILTER (WHERE quantity <= 0))::INT AS out_of_stock_count,
+    (COUNT(*) FILTER (WHERE quantity > 0))::INT AS low_stock_count,
+    COALESCE(array_agg(name ORDER BY rn) FILTER (WHERE rn <= 3), '{}')::TEXT[] AS sample_names
+FROM low
+GROUP BY company_id
+`
+
+type ListLowStockSummaryGlobalRow struct {
+	CompanyID       pgtype.UUID `json:"company_id"`
+	OutOfStockCount int32       `json:"out_of_stock_count"`
+	LowStockCount   int32       `json:"low_stock_count"`
+	SampleNames     []string    `json:"sample_names"`
+}
+
+// Resumo diário do alerta de estoque baixo, uma linha por empresa ativa com
+// algum produto abaixo do limite low_stock (padrão 5). Produtos a granel não
+// têm saldo controlado e ficam de fora. sample_names traz os 3 mais críticos.
+func (q *Queries) ListLowStockSummaryGlobal(ctx context.Context) ([]ListLowStockSummaryGlobalRow, error) {
+	rows, err := q.db.Query(ctx, listLowStockSummaryGlobal)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLowStockSummaryGlobalRow{}
+	for rows.Next() {
+		var i ListLowStockSummaryGlobalRow
+		if err := rows.Scan(
+			&i.CompanyID,
+			&i.OutOfStockCount,
+			&i.LowStockCount,
+			&i.SampleNames,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProductsByCategoryAndDate = `-- name: ListProductsByCategoryAndDate :many
 SELECT p.id,
     p.name,
