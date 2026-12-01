@@ -820,7 +820,7 @@ func (s *Service) UpdateOverdueSales(ctx context.Context) (domain.OverdueSalesRe
 	// agrupa contagem de vendas vencidas por empresa
 	companyCounts := make(map[uuid.UUID]int)
 
-	whatsAppEligibility := make(map[uuid.UUID]bool)
+	whatsAppConfigs := make(map[uuid.UUID]overdueWhatsApp)
 	checker := eligibility.NewChecker(s.subscriptionService, s.plansService, s.metaWhatsAppService, s.companySettings)
 
 	for _, data := range response {
@@ -843,29 +843,17 @@ func (s *Service) UpdateOverdueSales(ctx context.Context) (domain.OverdueSalesRe
 
 		companyID := pgconv.PgUUIDToUUID(data.CompanyID)
 
-		settingTemplate, err := s.companySettings.GetCompanySetting(ctx, companyID, enums.SaleOverdueTemplate)
-		if err != nil {
-			return domain.OverdueSalesResult{}, fmt.Errorf("failed to retrieve setting %s for company %s: %w", enums.SaleOverdueTemplate, companyID, err)
-		}
-
-		settingLanguage, err := s.companySettings.GetCompanySetting(ctx, companyID, enums.LanguageSaleOverdueTemplate)
-		if err != nil {
-			return domain.OverdueSalesResult{}, fmt.Errorf("failed to retrieve setting %s for company %s: %w", enums.LanguageSaleOverdueTemplate, companyID, err)
-		}
-
-		isWhatsappPlan, cached := whatsAppEligibility[companyID]
-
+		whatsApp, cached := whatsAppConfigs[companyID]
 		if !cached {
-			result, err := checker.Check(ctx, companyID)
+			whatsApp, err = s.resolveOverdueWhatsApp(ctx, checker, companyID)
 			if err != nil {
 				return domain.OverdueSalesResult{}, err
 			}
-			isWhatsappPlan = result.Allowed
-			whatsAppEligibility[companyID] = isWhatsappPlan
+			whatsAppConfigs[companyID] = whatsApp
 		}
 
-		// A elegibilidade já exclui a empresa demo (clientes fictícios)
-		if isWhatsappPlan {
+		// Só empresas elegíveis e com o template configurado recebem o aviso
+		if whatsApp.enabled {
 			whatsAppEvents = append(whatsAppEvents, events.WhatsApp{
 				IDSale:       pgconv.PgUUIDToUUID(data.SaleID),
 				CompanyID:    companyID,
@@ -876,8 +864,8 @@ func (s *Service) UpdateOverdueSales(ctx context.Context) (domain.OverdueSalesRe
 				CompanyName:  company.Name,
 				PurchaseDate: sale.SaleAt.Time,
 				ContactInfo:  company.Phone,
-				TemplateName: settingTemplate.Value.(string),
-				LanguageCode: settingLanguage.Value.(string),
+				TemplateName: whatsApp.template,
+				LanguageCode: whatsApp.language,
 			})
 		}
 
@@ -905,6 +893,60 @@ func (s *Service) UpdateOverdueSales(ctx context.Context) (domain.OverdueSalesRe
 		WhatsAppEvents:     whatsAppEvents,
 		AnnouncementEvents: announcementEvents,
 	}, tx.Commit(ctx)
+}
+
+// overdueWhatsApp é a configuração de aviso de venda vencida por WhatsApp de uma empresa
+type overdueWhatsApp struct {
+	enabled  bool
+	template string
+	language string
+}
+
+// resolveOverdueWhatsApp diz se a empresa recebe o aviso por WhatsApp e com qual template.
+// Empresa sem plano/integração ou sem o template configurado só fica sem o WhatsApp:
+// antes, a falta do template derrubava o worker e desfazia a atualização de todas as empresas.
+func (s *Service) resolveOverdueWhatsApp(ctx context.Context, checker *eligibility.Checker, companyID uuid.UUID) (overdueWhatsApp, error) {
+	result, err := checker.Check(ctx, companyID)
+	if err != nil {
+		return overdueWhatsApp{}, err
+	}
+	// A elegibilidade já exclui a empresa demo (clientes fictícios)
+	if !result.Allowed {
+		return overdueWhatsApp{}, nil
+	}
+
+	template, ok, err := s.overdueSettingString(ctx, companyID, enums.SaleOverdueTemplate)
+	if err != nil || !ok {
+		return overdueWhatsApp{}, err
+	}
+	language, ok, err := s.overdueSettingString(ctx, companyID, enums.LanguageSaleOverdueTemplate)
+	if err != nil || !ok {
+		return overdueWhatsApp{}, err
+	}
+
+	return overdueWhatsApp{enabled: true, template: template, language: language}, nil
+}
+
+// overdueSettingString lê uma configuração de texto da empresa. Ausente, vazia ou de outro
+// tipo devolve ok=false (com log de aviso); só erro de banco é devolvido como erro.
+func (s *Service) overdueSettingString(ctx context.Context, companyID uuid.UUID, key enums.CompanySettingsKey) (string, bool, error) {
+	setting, err := s.companySettings.GetCompanySetting(ctx, companyID, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		log.Warn().Str("company_id", companyID.String()).Str("setting", string(key)).
+			Msg("Configuração ausente: aviso de venda vencida por WhatsApp ignorado para a empresa")
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("failed to retrieve setting %s for company %s: %w", key, companyID, err)
+	}
+
+	value, isString := setting.Value.(string)
+	if !isString || value == "" {
+		log.Warn().Str("company_id", companyID.String()).Str("setting", string(key)).
+			Msg("Configuração inválida: aviso de venda vencida por WhatsApp ignorado para a empresa")
+		return "", false, nil
+	}
+	return value, true, nil
 }
 
 func (s *Service) ContSalesPendingAndOverdue(ctx context.Context, companyId uuid.UUID) (int64, error) {
