@@ -231,11 +231,12 @@ func main() {
 	defer redis.Close()
 	discordLogger.Send(domain.LevelInfo, "Redis connected", "Connected to Redis successfully")
 
-	_, ch, err := rabbitmq.InitializeRabbitMQ(cfg)
+	amqpConn, ch, err := rabbitmq.InitializeRabbitMQ(cfg)
 	if err != nil {
 		discordLogger.Send(domain.LevelError, "Failed to open channel to rabbitmq", err.Error())
 		log.Fatal().Err(err).Msg("Failed to open channel to rabbitmq")
 	}
+	defer amqpConn.Close()
 	defer ch.Close()
 	discordLogger.Send(domain.LevelInfo, "RabbitMQ connected", "RabbitMQ channel opened successfully")
 
@@ -437,9 +438,10 @@ func main() {
 	worker.StartOverdueMonitor(salesService, ch, discordLogger)
 	worker.StartBillPayableOverdueMonitor(billsPayableService, discordLogger)
 	worker.StartWhatsAppUsageSyncWorker(subscriptionsService, metaWhatsappService, plansService, discordLogger)
-	consumers.StartWhatsAppConsumer(ch, metaWhatsappService)
-	consumers.StartAnnouncementsConsumer(ch, annountmentsService)
-	consumers.StartEmailCOnsumer(ch, emailSender)
+	// Cada consumidor no seu próprio canal (ver rabbitmq.MustChannel)
+	consumers.StartWhatsAppConsumer(rabbitmq.MustChannel(amqpConn, "whatsapp"), metaWhatsappService)
+	consumers.StartAnnouncementsConsumer(rabbitmq.MustChannel(amqpConn, "annoucements"), annountmentsService)
+	consumers.StartEmailCOnsumer(rabbitmq.MustChannel(amqpConn, "email"), emailSender)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.ApiPort,

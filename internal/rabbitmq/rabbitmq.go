@@ -52,3 +52,15 @@ func InitializeRabbitMQ(cfg *config.Config) (*amqp.Connection, *amqp.Channel, er
 	log.Info().Msg("Canal do RabbitMQ aberto e pronto para uso.")
 	return conn, ch, nil
 }
+
+// MustChannel abre um canal dedicado na conexão. Cada consumidor precisa do
+// seu: um *amqp.Channel não aceita comandos síncronos (QueueDeclare, QueueBind,
+// Consume) vindos de goroutines diferentes ao mesmo tempo — os frames se
+// misturam e o broker fecha o canal com "503 unexpected command received".
+func MustChannel(conn *amqp.Connection, name string) *amqp.Channel {
+	ch, err := conn.Channel()
+	if err != nil {
+		log.Fatal().Err(err).Str("canal", name).Msg("Falha ao abrir canal do RabbitMQ")
+	}
+	return ch
+}
