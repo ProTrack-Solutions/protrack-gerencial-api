@@ -33,6 +33,8 @@ func NewService(repo *repository.Repository) *Service {
 }
 
 func (s *Service) CreateProductCategory(ctx context.Context, userId, companyId uuid.UUID, req domain.CreateProductCategoryRequest) error {
+	req.Normalize()
+
 	_, err := s.repo.CreateProductsCategories(ctx, db.CreateProductCategoryParams{
 		CompanyID: pgconv.ParseUUIDToPgType(companyId),
 		Name:      req.Name,
@@ -125,6 +127,8 @@ func (s *Service) SetProductCategoryStatus(ctx context.Context, req domain.SetPr
 }
 
 func (s *Service) UpdateProductCategory(ctx context.Context, id uuid.UUID, req domain.UpdateProductCategoryRequest) (domain.ProductCategoryResponse, error) {
+	req.Normalize()
+
 	currentCategory, err := s.repo.GetProductCategoryById(ctx, pgconv.ParseUUIDToPgType(id))
 	if err != nil {
 		return domain.ProductCategoryResponse{}, err

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/normalize"
 	"time"
 
 	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/cache"
@@ -116,6 +117,8 @@ func NewService(stripeService *stripeService.Service,
 // sempre que as credenciais forem válidas (mesmo se a assinatura bloquear o
 // acesso), para que o handler consiga registrar quem tentou entrar.
 func (s *Service) Login(ctx context.Context, req domain.LoginRequest) (*domain.LoginResponse, *userDomain.UserResponse, error) {
+	req.Email = normalize.Email(req.Email)
+
 	if !jwt.IsUserAudience(req.Aud) {
 		return nil, nil, ErrInvalidAud
 	}
@@ -348,6 +351,8 @@ func (s *Service) GetUserFromContext(ctx context.Context, id uuid.UUID) (userDom
 }
 
 func (s *Service) Register(ctx context.Context, req domain.RegisterRequest) (*domain.RegisterResponse, error) {
+	req.Normalize()
+
 	plan, err := s.plansService.GetPlanByID(ctx, req.Payment.PlanID)
 	if err != nil {
 		return nil, err
@@ -473,6 +478,8 @@ func (s *Service) Register(ctx context.Context, req domain.RegisterRequest) (*do
 }
 
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+	email = normalize.Email(email)
+
 	allowed, err := s.rateLimiter.Allow(ctx, "forgot_password:"+email, 3, time.Hour)
 	if err != nil {
 		log.Error().Err(err).Msg("Falha ao verificar rate limit de forgot-password")

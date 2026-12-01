@@ -36,6 +36,8 @@ func NewService(repo *repository.Repository, pool *pgxpool.Pool) *Service {
 }
 
 func (s *Service) CreateVendors(ctx context.Context, req domain.CreateVendorsRequest) error {
+	req.Normalize()
+
 	_, err := validate.ValidateDocument(req.TaxID)
 	if err != nil {
 		return err
@@ -169,6 +171,8 @@ func (s *Service) ToggleVendorsActive(ctx context.Context, id uuid.UUID, req dom
 }
 
 func (s *Service) UpdateVendors(ctx context.Context, reqById domain.GetVendorsByIdRequest, req domain.UpdateVendorsRequest) error {
+	req.Normalize()
+
 	vendor, err := s.repo.GetVendorsById(ctx, db.GetVendorsByIdParams{
 		ID:        pgconv.ParseUUIDToPgType(reqById.ID),
 		CompanyID: pgconv.ParseUUIDToPgType(reqById.CompanyID),

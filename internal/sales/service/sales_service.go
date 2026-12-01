@@ -122,6 +122,8 @@ func NewService(
 }
 
 func (s *Service) CreateSale(ctx context.Context, userId, companyId uuid.UUID, req domain.CreateSaleRequest) (uuid.UUID, error) {
+	req.Normalize()
+
 	if err := domain.ValidateCreateSaleRequest(req); err != nil {
 		return uuid.Nil, err
 	}
