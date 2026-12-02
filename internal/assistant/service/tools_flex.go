@@ -66,7 +66,7 @@ func flexTools() []tool {
 	metrics := enum(domain.FlexMetrics)
 	metrics["description"] = "O que medir (uma ou mais). Padrão: faturamento."
 	groups := enum(domain.FlexDimensions)
-	groups["description"] = "Como agrupar (até 2, ex.: [\"categoria\", \"mes\"]). Vazio = só o total."
+	groups["description"] = "Como agrupar (até 2, ex.: [\"categoria\", \"mes\"]). hora = horário do dia em que a venda foi feita (09h, 10h...); dia_semana = segunda a domingo. Vazio = só o total."
 
 	return []tool{
 		newTool(
@@ -74,7 +74,9 @@ func flexTools() []tool {
 			"Consulta FLEXÍVEL de vendas: monte a pergunta escolhendo o que medir, como agrupar e filtrar. "+
 				"Use quando nenhuma análise pronta responder, ex.: 'vendas por categoria mês a mês', 'quanto o Marcos vendeu em Pix', "+
 				"'top 10 produtos de sábado', 'ticket médio por vendedor', 'que horas vendo mais', 'quanto vendi de roupas em outubro'. "+
-				"Valores calculados pelos itens vendidos (sem canceladas).",
+				"Valores calculados pelos itens vendidos (sem canceladas). "+
+				"IMPORTANTE: se a pergunta citar um vendedor, cliente, produto ou categoria, coloque o nome no filtro correspondente "+
+				"(ou agrupe por esse campo); sem isso o total é de TODOS. Confira o campo 'escopo' do resultado antes de responder.",
 			map[string]any{
 				"metricas":          metrics,
 				"agrupar_por":       groups,
@@ -239,6 +241,7 @@ func flexResult(q domain.FlexQuery, rows []domain.FlexRow, total domain.FlexRow)
 	}
 	out := map[string]any{
 		"periodo":     map[string]string{"inicio": q.Start.Format(dateLayout), "fim": q.End.AddDate(0, 0, -1).Format(dateLayout)},
+		"escopo":      flexScope(q),
 		"filtros":     filters,
 		"colunas":     columns,
 		"linhas":      lines,
@@ -330,4 +333,39 @@ func parseFlexibleDate(v string, endOfMonth bool) (time.Time, error) {
 		return t, nil
 	}
 	return time.Time{}, fmt.Errorf("data inválida: %q", v)
+}
+
+// flexScope descreve em português o que entrou na conta, dizendo também o
+// que NÃO foi filtrado. Evita a IA atribuir a uma pessoa um total que é de
+// todo mundo (ex.: pergunta sobre o Marcos, consulta sem filtro de vendedor).
+func flexScope(q domain.FlexQuery) string {
+	parts := []struct{ key, all, one string }{
+		{"vendedor", "TODOS os vendedores", "vendedor contendo %q"},
+		{"cliente", "TODOS os clientes", "cliente contendo %q"},
+		{"produto", "TODOS os produtos", "produto contendo %q"},
+		{"categoria", "TODAS as categorias", "categoria contendo %q"},
+		{"forma_pagamento", "TODAS as formas de pagamento", "pagamento %s"},
+		{"dia_semana", "TODOS os dias da semana", "só %s"},
+	}
+	grouped := map[string]bool{}
+	for _, d := range q.GroupBy {
+		grouped[d] = true
+	}
+	var out []string
+	for _, p := range parts {
+		v, filtered := q.Filters[p.key]
+		switch {
+		case filtered && p.key == "forma_pagamento":
+			out = append(out, fmt.Sprintf(p.one, label(paymentLabels, v)))
+		case filtered && p.key == "dia_semana":
+			out = append(out, fmt.Sprintf(p.one, isoWeekdayNames[v]))
+		case filtered:
+			out = append(out, fmt.Sprintf(p.one, v))
+		case grouped[p.key]:
+			out = append(out, "separado por "+flexDimensionLabels[p.key])
+		default:
+			out = append(out, p.all)
+		}
+	}
+	return strings.Join(out, " · ")
 }

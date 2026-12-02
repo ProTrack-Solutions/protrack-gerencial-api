@@ -88,7 +88,7 @@ func evalCases() []evalCase {
 		{name: "analise/contas-7-dias", turns: []string{"O que tenho para pagar nos próximos 7 dias?"}, tools: []string{"agenda_financeira"}},
 
 		// Relatórios
-		{name: "relatorio/pix", turns: []string{"Quanto entrou em Pix este mês?"}, tools: []string{"consultar_relatorio"}, arg: "tipo=sales_by_payment_method"},
+		{name: "relatorio/pix", turns: []string{"Quanto entrou em Pix este mês?"}, tools: []string{"consultar_relatorio", "consulta_vendas"}, arg: "tipo=sales_by_payment_method|filtro_pagamento~pix|agrupar_por~forma_pagamento"},
 		{name: "relatorio/vendedor", turns: []string{"Qual vendedor mais vendeu em novembro?"}, tools: []string{"consultar_relatorio", "consulta_vendas"}, arg: "tipo=sales_by_seller|agrupar_por~vendedor"},
 		{name: "relatorio/margem-categoria", turns: []string{"Qual categoria de produto dá mais margem?"}, tools: []string{"consultar_relatorio"}, arg: "tipo=profit_category"},
 		{name: "relatorio/dre", turns: []string{"Qual foi meu resultado líquido na DRE de outubro?"}, tools: []string{"consultar_relatorio"}, arg: "tipo=dre"},
@@ -228,6 +228,9 @@ func runEvalCase(s *Service, c evalCase) evalResult {
 			snippet = string([]rune(snippet)[:160]) + "…"
 		}
 		res.reason += " | resposta: " + snippet
+		for _, u := range resp.ToolsUsed {
+			res.reason += fmt.Sprintf(" | %s%s", u.Name, string(u.Arguments))
+		}
 	}
 	return res
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,5 +118,22 @@ func TestParseFlexibleDate(t *testing.T) {
 	}
 	if _, err := parseFlexibleDate("novembro", false); err == nil {
 		t.Error("texto livre deveria dar erro")
+	}
+}
+
+func TestFlexScope(t *testing.T) {
+	q := domain.FlexQuery{
+		Filters: map[string]string{"forma_pagamento": "pix", "dia_semana": "6"},
+		GroupBy: []string{"categoria"},
+	}
+	got := flexScope(q)
+	for _, want := range []string{"TODOS os vendedores", "TODOS os clientes", "pagamento Pix", "só sábado", "separado por Categoria"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("escopo sem %q: %s", want, got)
+		}
+	}
+	q = domain.FlexQuery{Filters: map[string]string{"vendedor": "Marcos"}}
+	if got := flexScope(q); !strings.Contains(got, `vendedor contendo "Marcos"`) || strings.Contains(got, "TODOS os vendedores") {
+		t.Errorf("escopo com vendedor = %s", got)
 	}
 }
