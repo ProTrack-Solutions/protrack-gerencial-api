@@ -65,6 +65,7 @@ type Config struct {
 	OllamaModel             string
 	OllamaThink             string
 	OllamaNumCtx            int
+	OllamaKeepAlive         string
 	AssistantTimeoutSeconds int
 	AssistantMaxConcurrent  int
 }
@@ -115,6 +116,7 @@ func LoadConfig() (*Config, error) {
 		OllamaModel:                  getEnvDefault("OLLAMA_MODEL", "gpt-oss:20b"),
 		OllamaThink:                  getEnvDefault("OLLAMA_THINK", "low"),
 		OllamaNumCtx:                 getEnvInt("OLLAMA_NUM_CTX", 16384),
+		OllamaKeepAlive:              getEnvDefault("OLLAMA_KEEP_ALIVE", "24h"),
 		AssistantTimeoutSeconds:      getEnvInt("ASSISTANT_TIMEOUT_SECONDS", 180),
 		AssistantMaxConcurrent:       getEnvInt("ASSISTANT_MAX_CONCURRENT", 1),
 	}

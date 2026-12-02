@@ -206,7 +206,7 @@ func TestBusinessSummaryRuns(t *testing.T) {
 func TestAllToolsRegistered(t *testing.T) {
 	s := newTestService(&fakeLLM{}, &fakeReports{})
 	for _, name := range []string{
-		"consultar_relatorio", "produtos_estoque_baixo", "projecao_vendas",
+		"consultar_relatorio", "produtos_estoque_baixo", "projecao_vendas", "buscar_produto", "ficha_cliente", "consulta_vendas", "calcular",
 		"resumo_negocio", "comparar_periodos", "inadimplencia_clientes", "sugestao_compra", "agenda_financeira",
 	} {
 		if _, ok := s.tools[name]; !ok {

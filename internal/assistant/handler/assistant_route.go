@@ -11,5 +11,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 	assistant.Use(middleware.RequireModule("reports", h.queries))
 	{
 		assistant.POST("/chat", h.Chat)
+		assistant.POST("/chat/stream", h.ChatStream)
+		assistant.POST("/interactions/:id/feedback", h.Feedback)
 	}
 }

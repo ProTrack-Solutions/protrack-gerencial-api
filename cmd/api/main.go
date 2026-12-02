@@ -4,6 +4,7 @@ import (
 	"context"
 	assistantHandler "github.com/ProTrack-Solutions/protrack-api/internal/assistant/handler"
 	assistantLLM "github.com/ProTrack-Solutions/protrack-api/internal/assistant/llm"
+	assistantRepository "github.com/ProTrack-Solutions/protrack-api/internal/assistant/repository"
 	assistantService "github.com/ProTrack-Solutions/protrack-api/internal/assistant/service"
 	"net/http"
 	"os"
@@ -351,24 +352,32 @@ func main() {
 	paymentHistoryService := paymentHistoryService.NewService(paymentHistoryRepository, db.Pool)
 	paymentsService := paymentsService.NewService(db.Pool, paymentHistoryService, accountsReceivableService, customersService, salesService)
 	reportsService := reportsService.NewService(reportsRepository.NewRepository(db.Pool))
+	purchasesService := purchasesService.NewService(purchasesRepository.NewRepository(db.Pool), db.Pool, subscriptionsService, plansService)
+	purchasesService.SetPublisher(rabbitmq.NewPublisher(ch))
+	saleReturnsService := saleReturnsService.NewService(saleReturnsRepository.NewRepository(db.Pool), db.Pool)
+	customerProfileService := customerProfileService.NewService(customerProfileRepository.NewRepository(db.Pool))
+	assistantRepo := assistantRepository.NewRepository(db.Pool)
 	assistantService := assistantService.NewService(
 		assistantLLM.NewOllama(assistantLLM.OllamaConfig{
-			BaseURL: cfg.OllamaURL,
-			Model:   cfg.OllamaModel,
-			Think:   cfg.OllamaThink,
-			NumCtx:  cfg.OllamaNumCtx,
+			BaseURL:   cfg.OllamaURL,
+			Model:     cfg.OllamaModel,
+			Think:     cfg.OllamaThink,
+			NumCtx:    cfg.OllamaNumCtx,
+			KeepAlive: cfg.OllamaKeepAlive,
 		}),
-		reportsService,
-		assistantService.NewSettingsAdapter(companySettingsService),
+		assistantService.Deps{
+			Reports:      reportsService,
+			Settings:     assistantService.NewSettingsAdapter(companySettingsService),
+			Products:     assistantRepo,
+			Customers:    customerProfileService,
+			Interactions: assistantRepo,
+			Flex:         assistantRepo,
+		},
 		assistantService.Config{
 			Timeout:       time.Duration(cfg.AssistantTimeoutSeconds) * time.Second,
 			MaxConcurrent: cfg.AssistantMaxConcurrent,
 		},
 	)
-	purchasesService := purchasesService.NewService(purchasesRepository.NewRepository(db.Pool), db.Pool, subscriptionsService, plansService)
-	purchasesService.SetPublisher(rabbitmq.NewPublisher(ch))
-	saleReturnsService := saleReturnsService.NewService(saleReturnsRepository.NewRepository(db.Pool), db.Pool)
-	customerProfileService := customerProfileService.NewService(customerProfileRepository.NewRepository(db.Pool))
 	annountmentsService := annountmentsService.NewService(annountmentsRepository, db.Pool)
 	labelService := labelService.NewService(productsService)
 	modulesService := modulesService.NewService(modulesRepo)
@@ -453,6 +462,16 @@ func main() {
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+
+	// Carrega o modelo da Bia em segundo plano: a primeira pergunta não paga
+	// os ~50s de carga. Se o Ollama estiver fora, só registra e segue.
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		if err := assistantService.Warmup(ctx); err != nil {
+			log.Warn().Err(err).Msg("assistant: não foi possível aquecer o modelo")
+		}
+	}()
 
 	worker.StartOverdueMonitor(salesService, ch, discordLogger)
 	worker.StartBillPayableOverdueMonitor(billsPayableService, discordLogger)

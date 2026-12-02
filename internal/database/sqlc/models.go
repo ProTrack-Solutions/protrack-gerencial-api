@@ -571,6 +571,26 @@ type Announcement struct {
 	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type AssistantInteraction struct {
+	ID              pgtype.UUID        `json:"id"`
+	CompanyID       pgtype.UUID        `json:"company_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	Question        string             `json:"question"`
+	Answer          string             `json:"answer"`
+	Tools           string             `json:"tools"`
+	Model           string             `json:"model"`
+	Error           pgtype.Text        `json:"error"`
+	DurationMs      int32              `json:"duration_ms"`
+	Rounds          int32              `json:"rounds"`
+	PromptTokens    int32              `json:"prompt_tokens"`
+	CachedTokens    int32              `json:"cached_tokens"`
+	OutputTokens    int32              `json:"output_tokens"`
+	Feedback        pgtype.Int2        `json:"feedback"`
+	FeedbackComment pgtype.Text        `json:"feedback_comment"`
+	FeedbackAt      pgtype.Timestamptz `json:"feedback_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
 type BillCategory struct {
 	ID          pgtype.UUID        `json:"id"`
 	CompanyID   pgtype.UUID        `json:"company_id"`

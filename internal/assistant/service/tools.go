@@ -61,7 +61,7 @@ var reportDescriptions = []struct {
 	{reportsDomain.ReportInventory, "posição atual do estoque e valor a custo/venda (não usa período)"},
 	{reportsDomain.ReportStockMovements, "movimentações de estoque (entradas, vendas, ajustes)"},
 	{reportsDomain.ReportDRE, "DRE: receita, custos, despesas e resultado"},
-	{reportsDomain.ReportPaymentsReceived, "pagamentos recebidos de clientes"},
+	{reportsDomain.ReportPaymentsReceived, "pagamentos recebidos de clientes: quanto recebi, entradas do crediário e de parcelas"},
 	{reportsDomain.ReportOpenInstallments, "parcelas a receber em aberto / vencidas (inadimplência)"},
 	{reportsDomain.ReportBillsPayable, "contas a pagar"},
 	{reportsDomain.ReportCashSessions, "aberturas e fechamentos de caixa"},
@@ -111,7 +111,7 @@ func buildTools() []tool {
 			},
 			(*Service).toolForecast,
 		),
-	}, businessTools()...)
+	}, append(append(append(businessTools(), catalogTools()...), flexTools()...), calcTools()...)...)
 }
 
 // ---------- consultar_relatorio ----------
@@ -134,8 +134,9 @@ func (s *Service) toolReport(ctx context.Context, companyID uuid.UUID, args tool
 	return compactReport(report, maxRows), nil
 }
 
-// compactReport transforma o relatório num formato enxuto para a IA: linhas
-// como objetos (coluna -> valor), datas como texto e no máximo maxRows linhas.
+// compactReport transforma o relatório num formato enxuto para a IA: nomes
+// das colunas uma vez, linhas como listas na mesma ordem, datas como texto e
+// no máximo maxRows linhas.
 func compactReport(r reportsDomain.Report, maxRows int) map[string]any {
 	indicators := make(map[string]any, len(r.Summary))
 	for _, s := range r.Summary {
@@ -164,16 +165,22 @@ func compactReport(r reportsDomain.Report, maxRows int) map[string]any {
 		}
 	}
 
+	// Colunas uma vez e linhas como listas: bem menos tokens do que repetir o
+	// nome de cada coluna em todas as linhas (o modelo lê o prompt devagar)
+	columns := make([]string, len(r.Columns))
+	for i, c := range r.Columns {
+		columns[i] = c.Label
+	}
+	out["colunas"] = columns
+
 	n := min(len(r.Rows), maxRows)
-	rows := make([]map[string]any, 0, n)
+	rows := make([][]any, 0, n)
 	for _, row := range r.Rows[:n] {
-		m := make(map[string]any, len(row))
+		values := make([]any, len(row))
 		for i, v := range row {
-			if i < len(r.Columns) && v != nil {
-				m[r.Columns[i].Label] = plainValue(v)
-			}
+			values[i] = plainValue(v)
 		}
-		rows = append(rows, m)
+		rows = append(rows, values)
 	}
 	out["linhas"] = rows
 	if len(r.Rows) > n {
@@ -359,4 +366,46 @@ func (a toolArgs) int(key string, def int) int {
 		}
 	}
 	return def
+}
+
+func isReportType(name string) bool {
+	for _, r := range reportDescriptions {
+		if string(r.t) == name {
+			return true
+		}
+	}
+	return false
+}
+
+// aliasToReport transforma uma chamada "cash_sessions({...})" em
+// "consultar_relatorio({tipo: cash_sessions, ...})", mantendo datas e limites
+func aliasToReport(call llm.ToolCall) llm.ToolCall {
+	args := parseArgs(call.Function.Arguments)
+	args["tipo"] = call.Function.Name
+	raw, err := json.Marshal(args)
+	if err != nil {
+		raw = []byte(fmt.Sprintf(`{"tipo":%q}`, call.Function.Name))
+	}
+	call.Function = llm.ToolCallFunction{Name: "consultar_relatorio", Arguments: raw}
+	return call
+}
+
+// list aceita lista JSON (["a","b"]) ou texto separado por vírgula ("a, b")
+func (a toolArgs) list(key string) []string {
+	var out []string
+	switch v := a[key].(type) {
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, strings.TrimSpace(s))
+			}
+		}
+	case string:
+		for _, part := range strings.Split(v, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }

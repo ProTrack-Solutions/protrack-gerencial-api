@@ -29,7 +29,8 @@ func businessTools() []tool {
 		newTool(
 			"resumo_negocio",
 			"Visão geral rápida do negócio agora: faturamento de hoje, do mês até hoje comparado com o mesmo período do mês anterior, "+
-				"produtos com estoque baixo, valores vencidos a receber e a pagar. Use para 'como está meu negócio?', 'resumo do dia'.",
+				"produtos com estoque baixo, valores vencidos a receber e a pagar. Use para 'como está meu negócio?', 'resumo do dia'. "+
+				"NÃO use para quanto foi recebido/pago num período: para isso use consultar_relatorio (payments_received ou bills_payable).",
 			nil,
 			(*Service).toolBusinessSummary,
 		),

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -24,14 +26,20 @@ type fakeLLM struct {
 
 func (f *fakeLLM) Model() string { return "fake" }
 
-func (f *fakeLLM) Chat(_ context.Context, req llm.ChatRequest) (llm.Message, error) {
+func (f *fakeLLM) Chat(_ context.Context, req llm.ChatRequest) (llm.ChatResult, error) {
 	f.requests = append(f.requests, req)
 	if len(f.replies) == 0 {
-		return llm.Message{}, errors.New("sem respostas")
+		return llm.ChatResult{}, errors.New("sem respostas")
 	}
 	r := f.replies[0]
 	f.replies = f.replies[1:]
-	return r, nil
+	// Simula o streaming: entrega o texto em dois pedaços
+	if req.OnContent != nil && r.Content != "" {
+		half := len(r.Content) / 2
+		req.OnContent(r.Content[:half])
+		req.OnContent(r.Content[half:])
+	}
+	return llm.ChatResult{Message: r}, nil
 }
 
 type fakeReports struct {
@@ -76,7 +84,7 @@ func inventoryReport() reportsDomain.Report {
 }
 
 func newTestService(l llm.Client, r ReportsService) *Service {
-	return NewService(l, r, fakeSettings{v: 5}, Config{Timeout: 5 * time.Second})
+	return NewService(l, Deps{Reports: r, Settings: fakeSettings{v: 5}}, Config{Timeout: 5 * time.Second})
 }
 
 func userChat(q string) domain.ChatRequest {
@@ -94,7 +102,7 @@ func TestChat_RunsToolAndReturnsFinalAnswer(t *testing.T) {
 		reportsDomain.ReportInventory: inventoryReport(),
 	}}
 
-	resp, err := newTestService(l, r).Chat(context.Background(), uuid.New(), userChat("estoque baixo?"))
+	resp, err := newTestService(l, r).Chat(context.Background(), uuid.New(), uuid.New(), userChat("estoque baixo?"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,8 +130,11 @@ func TestChat_RunsToolAndReturnsFinalAnswer(t *testing.T) {
 	if result.Total != 2 || result.Zerados != 1 || result.Produtos[0].Produto != "Boné" {
 		t.Fatalf("resultado inesperado: %+v", result)
 	}
-	if second[0].Role != llm.RoleSystem || !strings.Contains(second[0].Content, "Loja Teste") {
-		t.Fatal("prompt de sistema deveria vir primeiro com o nome da empresa")
+	if second[0].Role != llm.RoleSystem || second[0].Content != systemPrompt {
+		t.Fatal("prompt de sistema fixo deveria vir primeiro")
+	}
+	if !strings.Contains(second[1].Content, "Loja Teste") || !strings.HasSuffix(second[1].Content, "estoque baixo?") {
+		t.Fatalf("contexto da empresa deveria prefixar a pergunta: %q", second[1].Content)
 	}
 }
 
@@ -135,7 +146,7 @@ func TestChat_UnknownToolAndReportErrorsGoBackToModel(t *testing.T) {
 	}}
 	r := &fakeReports{now: time.Now(), reports: map[reportsDomain.ReportType]reportsDomain.Report{}}
 
-	resp, err := newTestService(l, r).Chat(context.Background(), uuid.New(), userChat("oi"))
+	resp, err := newTestService(l, r).Chat(context.Background(), uuid.New(), uuid.New(), userChat("oi"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +165,7 @@ func TestChat_StopsOfferingToolsAfterMaxRounds(t *testing.T) {
 		reportsDomain.ReportInventory: inventoryReport(),
 	}}
 
-	if _, err := newTestService(l, r).Chat(context.Background(), uuid.New(), userChat("loop")); err != nil {
+	if _, err := newTestService(l, r).Chat(context.Background(), uuid.New(), uuid.New(), userChat("loop")); err != nil {
 		t.Fatal(err)
 	}
 	if len(l.requests) != maxToolRounds+1 {
@@ -168,7 +179,7 @@ func TestChat_StopsOfferingToolsAfterMaxRounds(t *testing.T) {
 func TestChat_ModelFailureIsUnavailable(t *testing.T) {
 	l := &fakeLLM{}
 	r := &fakeReports{now: time.Now()}
-	_, err := newTestService(l, r).Chat(context.Background(), uuid.New(), userChat("oi"))
+	_, err := newTestService(l, r).Chat(context.Background(), uuid.New(), uuid.New(), userChat("oi"))
 	if !errors.Is(err, domain.ErrAssistantUnavailable) {
 		t.Fatalf("err = %v", err)
 	}
@@ -315,14 +326,118 @@ func TestCompactReport_LimitsRowsAndFormatsDates(t *testing.T) {
 		Summary:    []reportsDomain.SummaryItem{{Label: "Margem", Value: 35.5, Type: reportsDomain.ColumnPercent}},
 	}
 	out := compactReport(r, 2)
-	rows := out["linhas"].([]map[string]any)
-	if len(rows) != 2 || rows[0]["Dia"] != "2026-11-01" || rows[0]["Total"] != 10.56 {
-		t.Fatalf("linhas = %+v", rows)
+	rows := out["linhas"].([][]any)
+	cols := out["colunas"].([]string)
+	if len(cols) != 2 || cols[0] != "Dia" || len(rows) != 2 || rows[0][0] != "2026-11-01" || rows[0][1] != 10.56 {
+		t.Fatalf("colunas = %v, linhas = %+v", cols, rows)
 	}
 	if out["aviso"] == nil || out["total_linhas"] != 3 {
 		t.Fatal("deveria avisar que cortou linhas")
 	}
 	if out["indicadores"].(map[string]any)["Margem"] != "35.50%" {
 		t.Fatalf("indicadores = %+v", out["indicadores"])
+	}
+}
+
+func TestBuildMessages_SystemPromptIsCacheFriendly(t *testing.T) {
+	history := []domain.ChatMessage{
+		{Role: "user", Content: "oi"},
+		{Role: "assistant", Content: "olá"},
+		{Role: "user", Content: "e as vendas?"},
+	}
+	a := buildMessages(history, "Loja A", time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC))
+	b := buildMessages(history, "Loja B", time.Date(2026, 12, 1, 18, 30, 0, 0, time.UTC))
+
+	// O início do prompt precisa ser idêntico entre empresas e horários
+	if !reflect.DeepEqual(a[:3], b[:3]) {
+		t.Fatal("prompt de sistema e histórico antigo deveriam ser idênticos")
+	}
+	if regexp.MustCompile(`%[sdvqf]`).MatchString(systemPrompt) {
+		t.Fatal("systemPrompt não pode ter placeholders: deve ser fixo")
+	}
+	last := a[3].Content
+	if !strings.Contains(last, `"Loja A"`) || !strings.Contains(last, "20/11/2026") || !strings.HasSuffix(last, "e as vendas?") {
+		t.Fatalf("última pergunta sem o contexto: %q", last)
+	}
+	if a[1].Content != "oi" {
+		t.Fatal("só a última pergunta leva o contexto")
+	}
+}
+
+func TestChatStream_EmitsToolDeltasAndReset(t *testing.T) {
+	withPreamble := toolCall("produtos_estoque_baixo", `{}`)
+	withPreamble.Content = "Vou consultar o estoque."
+	l := &fakeLLM{replies: []llm.Message{
+		withPreamble,
+		{Role: llm.RoleAssistant, Content: "Você tem 2 produtos com estoque baixo."},
+	}}
+	r := &fakeReports{now: time.Now(), reports: map[reportsDomain.ReportType]reportsDomain.Report{
+		reportsDomain.ReportInventory: inventoryReport(),
+	}}
+
+	var events []domain.StreamEvent
+	resp, err := newTestService(l, r).ChatStream(context.Background(), uuid.New(), uuid.New(), userChat("estoque?"), func(ev domain.StreamEvent) {
+		events = append(events, ev)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var types []string
+	var text string
+	for _, ev := range events {
+		types = append(types, ev.Type)
+		switch ev.Type {
+		case domain.EventDelta:
+			text += ev.Delta
+		case domain.EventReset:
+			text = ""
+		}
+	}
+	want := []string{"delta", "delta", "reset", "tool", "delta", "delta"}
+	if strings.Join(types, ",") != strings.Join(want, ",") {
+		t.Fatalf("eventos = %v, esperava %v", types, want)
+	}
+	if text != resp.Reply || resp.Reply != "Você tem 2 produtos com estoque baixo." {
+		t.Fatalf("texto montado pelos deltas = %q, resposta = %q", text, resp.Reply)
+	}
+	if events[3].Tool == nil || events[3].Tool.Name != "produtos_estoque_baixo" {
+		t.Fatalf("evento de ferramenta = %+v", events[3])
+	}
+}
+
+func TestWarmup_SendsStaticPrefixWithTools(t *testing.T) {
+	l := &fakeLLM{replies: []llm.Message{{Role: llm.RoleAssistant, Content: "."}}}
+	s := newTestService(l, &fakeReports{now: time.Now()})
+	if err := s.Warmup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	req := l.requests[0]
+	if req.Messages[0].Content != systemPrompt || len(req.Tools) != len(s.toolDefs) || req.MaxTokens != 1 {
+		t.Fatalf("warmup deveria mandar o mesmo prefixo das perguntas reais: %+v", req)
+	}
+}
+
+func TestRunTool_ReportTypeAliasGoesToConsultarRelatorio(t *testing.T) {
+	r := &fakeReports{now: time.Now(), reports: map[reportsDomain.ReportType]reportsDomain.Report{
+		reportsDomain.ReportCashSessions: {Title: "Caixa", Columns: []reportsDomain.Column{{Key: "x", Label: "x"}}, Rows: [][]any{{1}}},
+	}}
+	s := newTestService(&fakeLLM{}, r)
+	content, usage := s.runTool(context.Background(), uuid.New(), llm.ToolCall{Function: llm.ToolCallFunction{
+		Name: "cash_sessions", Arguments: json.RawMessage(`{"data_inicio":"2026-11-01"}`),
+	}})
+	if usage.Name != "consultar_relatorio" || usage.Error != "" || !strings.Contains(content, "Caixa") {
+		t.Fatalf("alias não funcionou: %+v %s", usage, content)
+	}
+	var args map[string]any
+	_ = json.Unmarshal(usage.Arguments, &args)
+	if args["tipo"] != "cash_sessions" || args["data_inicio"] != "2026-11-01" || len(r.requests) != 1 || r.requests[0].StartDate != "2026-11-01" {
+		t.Fatalf("argumentos = %v, pedido = %+v", args, r.requests)
+	}
+
+	// Nome realmente inexistente continua dando erro
+	_, usage = s.runTool(context.Background(), uuid.New(), llm.ToolCall{Function: llm.ToolCallFunction{Name: "apagar_tudo"}})
+	if usage.Error == "" {
+		t.Fatal("ferramenta inexistente deveria dar erro")
 	}
 }

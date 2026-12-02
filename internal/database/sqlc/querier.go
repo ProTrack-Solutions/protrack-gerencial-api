@@ -24,6 +24,12 @@ type Querier interface {
 	ApplyPurchaseToProduct(ctx context.Context, arg ApplyPurchaseToProductParams) error
 	// Agrupa um produto já existente num modelo; saldo, histórico e vendas continuam no mesmo produto
 	AssignProductToModel(ctx context.Context, arg AssignProductToModelParams) error
+	// Consultas usadas pela Bia (assistente de IA). Só leitura.
+	// Busca produtos/variações por nome, modelo, cor, tamanho, categoria ou código
+	// de barras e traz, por variação, o estoque, os preços e as vendas no período.
+	// Todas as palavras da busca precisam casar (plainto_tsquery faz AND), sem
+	// diferenciar acentos nem plural (config portuguese_unaccent, migração 000068).
+	AssistantSearchProducts(ctx context.Context, arg AssistantSearchProductsParams) ([]AssistantSearchProductsRow, error)
 	BarcodeExists(ctx context.Context, arg BarcodeExistsParams) (bool, error)
 	BillCategoryBelongsToCompany(ctx context.Context, arg BillCategoryBelongsToCompanyParams) (bool, error)
 	// Grava o turno na variável da transação: é o valor padrão de cash_session_id
@@ -294,6 +300,7 @@ type Querier interface {
 	GridCategoryExists(ctx context.Context, arg GridCategoryExistsParams) (bool, error)
 	IncrementStock(ctx context.Context, arg IncrementStockParams) error
 	IncrementStockForReturn(ctx context.Context, arg IncrementStockForReturnParams) error
+	InsertAssistantInteraction(ctx context.Context, arg InsertAssistantInteractionParams) (pgtype.UUID, error)
 	ListAccountsReceivables(ctx context.Context, arg ListAccountsReceivablesParams) ([]ListAccountsReceivablesRow, error)
 	ListActiveCashRegisterIds(ctx context.Context, companyID pgtype.UUID) ([]pgtype.UUID, error)
 	ListAnnoucements(ctx context.Context, arg ListAnnoucementsParams) ([]ListAnnoucementsRow, error)
@@ -462,6 +469,8 @@ type Querier interface {
 	SearchPurchaseProducts(ctx context.Context, arg SearchPurchaseProductsParams) ([]SearchPurchaseProductsRow, error)
 	// Vendas que ainda podem ter itens devolvidos (não canceladas e com saldo de itens)
 	SearchSalesForReturn(ctx context.Context, arg SearchSalesForReturnParams) ([]SearchSalesForReturnRow, error)
+	// Só quem fez a pergunta (na mesma empresa) avalia a resposta. Pode trocar o voto.
+	SetAssistantFeedback(ctx context.Context, arg SetAssistantFeedbackParams) (int64, error)
 	SetCompanyStatus(ctx context.Context, arg SetCompanyStatusParams) (int64, error)
 	// Inativar mantém o histórico; reativar volta o cliente para as listas
 	SetCustomerActive(ctx context.Context, arg SetCustomerActiveParams) (int64, error)

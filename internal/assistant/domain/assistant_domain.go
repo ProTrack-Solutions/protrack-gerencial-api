@@ -45,4 +45,31 @@ type ChatResponse struct {
 	ToolsUsed  []ToolUsage `json:"tools_used"`
 	Model      string      `json:"model" example:"gpt-oss:20b"`
 	DurationMs int64       `json:"duration_ms"`
+	// InteractionID identifica a resposta para o 👍/👎 (vazio se o registro falhou)
+	InteractionID string `json:"interaction_id,omitempty"`
+}
+
+// Eventos do streaming (POST /assistant/chat/stream, Server-Sent Events)
+const (
+	EventTool  = "tool"  // a IA chamou uma ferramenta (Tool)
+	EventDelta = "delta" // pedaço do texto da resposta (Delta)
+	EventReset = "reset" // descartar o texto parcial: era só preâmbulo de uma ferramenta
+	EventDone  = "done"  // fim: resposta completa (Response)
+	EventError = "error" // falha (Error)
+)
+
+type StreamEvent struct {
+	Type     string        `json:"-"`
+	Delta    string        `json:"delta,omitempty"`
+	Tool     *ToolUsage    `json:"tool,omitempty"`
+	Response *ChatResponse `json:"response,omitempty"`
+	Error    string        `json:"error,omitempty"`
+}
+
+var ErrInteractionNotFound = errors.New("resposta não encontrada")
+
+// FeedbackRequest avaliação de uma resposta da Bia
+type FeedbackRequest struct {
+	Rating  string `json:"rating" binding:"required,oneof=up down" example:"down"`
+	Comment string `json:"comment" binding:"max=1000" example:"Os números não batem com o relatório"`
 }

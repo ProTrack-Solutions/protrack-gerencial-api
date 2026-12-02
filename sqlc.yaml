@@ -22,3 +22,6 @@ sql:
           # normal, que o Postgres consegue converter pra jsonb sem problema.
           - column: "company_settings.value"
             go_type: "string"
+          # Mesmo motivo: lista de ferramentas da Bia (jsonb) vai como texto
+          - column: "assistant_interactions.tools"
+            go_type: "string"
