@@ -25,9 +25,10 @@ INSERT INTO plans (
     icon,
     original_price_cents,
     trial_days,
+    is_private,
     created_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW()
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW()
 )
 RETURNING id
 `
@@ -45,6 +46,7 @@ type CreatePlanParams struct {
 	Icon               string      `json:"icon"`
 	OriginalPriceCents pgtype.Int4 `json:"original_price_cents"`
 	TrialDays          int32       `json:"trial_days"`
+	IsPrivate          bool        `json:"is_private"`
 }
 
 func (q *Queries) CreatePlan(ctx context.Context, arg CreatePlanParams) (pgtype.UUID, error) {
@@ -61,6 +63,7 @@ func (q *Queries) CreatePlan(ctx context.Context, arg CreatePlanParams) (pgtype.
 		arg.Icon,
 		arg.OriginalPriceCents,
 		arg.TrialDays,
+		arg.IsPrivate,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -68,7 +71,7 @@ func (q *Queries) CreatePlan(ctx context.Context, arg CreatePlanParams) (pgtype.
 }
 
 const getPlanByID = `-- name: GetPlanByID :one
-SELECT id, external_id, name, description, price_cents, currency, billing_cycle, active, created_at, updated_at, highlight, icon, external_price_id, original_price_cents, trial_days
+SELECT id, external_id, name, description, price_cents, currency, billing_cycle, active, created_at, updated_at, highlight, icon, external_price_id, original_price_cents, trial_days, is_private
 FROM plans
 WHERE id = $1
 `
@@ -92,15 +95,17 @@ func (q *Queries) GetPlanByID(ctx context.Context, id pgtype.UUID) (Plan, error)
 		&i.ExternalPriceID,
 		&i.OriginalPriceCents,
 		&i.TrialDays,
+		&i.IsPrivate,
 	)
 	return i, err
 }
 
 const listPlans = `-- name: ListPlans :many
-SELECT id, external_id, name, description, price_cents, currency, billing_cycle, active, created_at, updated_at, highlight, icon, external_price_id, original_price_cents, trial_days
-FROM plans WHERE active = true ORDER BY price_cents ASC
+SELECT id, external_id, name, description, price_cents, currency, billing_cycle, active, created_at, updated_at, highlight, icon, external_price_id, original_price_cents, trial_days, is_private
+FROM plans WHERE active = true AND is_private = false ORDER BY price_cents ASC
 `
 
+// Listagem pública: planos privados (customizados) só são acessíveis por convite.
 func (q *Queries) ListPlans(ctx context.Context) ([]Plan, error) {
 	rows, err := q.db.Query(ctx, listPlans)
 	if err != nil {
@@ -126,6 +131,7 @@ func (q *Queries) ListPlans(ctx context.Context) ([]Plan, error) {
 			&i.ExternalPriceID,
 			&i.OriginalPriceCents,
 			&i.TrialDays,
+			&i.IsPrivate,
 		); err != nil {
 			return nil, err
 		}
@@ -138,7 +144,7 @@ func (q *Queries) ListPlans(ctx context.Context) ([]Plan, error) {
 }
 
 const listPlansByActiveStatus = `-- name: ListPlansByActiveStatus :many
-SELECT id, external_id, name, description, price_cents, currency, billing_cycle, active, created_at, updated_at, highlight, icon, external_price_id, original_price_cents, trial_days
+SELECT id, external_id, name, description, price_cents, currency, billing_cycle, active, created_at, updated_at, highlight, icon, external_price_id, original_price_cents, trial_days, is_private
 FROM plans
 WHERE active = $1 ORDER BY price_cents ASC
 `
@@ -168,6 +174,7 @@ func (q *Queries) ListPlansByActiveStatus(ctx context.Context, active pgtype.Boo
 			&i.ExternalPriceID,
 			&i.OriginalPriceCents,
 			&i.TrialDays,
+			&i.IsPrivate,
 		); err != nil {
 			return nil, err
 		}
@@ -195,7 +202,7 @@ func (q *Queries) TogglePlanActiveStatus(ctx context.Context, arg TogglePlanActi
 }
 
 const updatePlan = `-- name: UpdatePlan :exec
-UPDATE plans SET name = $2, description = $3, price_cents = $4, currency = $5, billing_cycle = $6, highlight=$7, icon=$8, external_price_id=$9, original_price_cents=$10, trial_days=$11, updated_at = NOW()
+UPDATE plans SET name = $2, description = $3, price_cents = $4, currency = $5, billing_cycle = $6, highlight=$7, icon=$8, external_price_id=$9, original_price_cents=$10, trial_days=$11, is_private=$12, updated_at = NOW()
 WHERE id = $1
 `
 
@@ -211,6 +218,7 @@ type UpdatePlanParams struct {
 	ExternalPriceID    string      `json:"external_price_id"`
 	OriginalPriceCents pgtype.Int4 `json:"original_price_cents"`
 	TrialDays          int32       `json:"trial_days"`
+	IsPrivate          bool        `json:"is_private"`
 }
 
 func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
@@ -226,6 +234,7 @@ func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
 		arg.ExternalPriceID,
 		arg.OriginalPriceCents,
 		arg.TrialDays,
+		arg.IsPrivate,
 	)
 	return err
 }
