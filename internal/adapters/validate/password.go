@@ -5,11 +5,16 @@ import (
 	"unicode"
 )
 
-// ValidPassword valida se a senha do usuario tem mais de 8 caracteres
-// E se contem letras e numeros
+var (
+	ErrPasswordTooShort = errors.New("a senha deve ter pelo menos 8 caracteres")
+	ErrPasswordWeak     = errors.New("a senha deve ter pelo menos uma letra, um número e um caractere especial")
+)
+
+// ValidPassword valida se a senha tem pelo menos 8 caracteres e contém
+// letra, número e caractere especial (símbolo ou pontuação).
 func ValidPassword(password string) error {
 	if len(password) < 8 {
-		return errors.New("password must be at least 8 characters long")
+		return ErrPasswordTooShort
 	}
 
 	hasNumber := false
@@ -28,7 +33,7 @@ func ValidPassword(password string) error {
 	}
 
 	if !hasNumber || !hasLetter || !hasSpecialCharacter {
-		return errors.New("password must contain at least one letter and one number and special Character")
+		return ErrPasswordWeak
 	}
 
 	return nil

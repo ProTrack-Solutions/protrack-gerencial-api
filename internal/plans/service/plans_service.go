@@ -119,6 +119,7 @@ func (s *Service) CreatePlans(ctx context.Context, req domain.CreatePlanRequest)
 			PriceCents:         int32(priceCents),
 			OriginalPriceCents: originalPriceCents,
 			TrialDays:          req.TrialDays,
+			IsPrivate:          req.IsPrivate,
 		})
 		if err != nil {
 			if s.client != nil && productID != "" {
@@ -149,6 +150,7 @@ func (s *Service) CreatePlans(ctx context.Context, req domain.CreatePlanRequest)
 		PriceCents:         int32(priceCents),
 		OriginalPriceCents: originalPriceCents,
 		TrialDays:          req.TrialDays,
+		IsPrivate:          req.IsPrivate,
 	})
 	if err != nil {
 		return err
@@ -193,6 +195,7 @@ func (s *Service) GetPlanByID(ctx context.Context, planId uuid.UUID) (domain.Pla
 		Icon:               plan.Icon,
 		OriginalPriceCents: pgconv.PgInt4ToIntPtr(plan.OriginalPriceCents),
 		TrialDays:          plan.TrialDays,
+		IsPrivate:          plan.IsPrivate,
 		Features:           features,
 	}, nil
 }
@@ -229,6 +232,7 @@ func (s *Service) ListPlans(ctx context.Context) ([]domain.PlanResponse, error) 
 			Icon:               plan.Icon,
 			OriginalPriceCents: pgconv.PgInt4ToIntPtr(plan.OriginalPriceCents),
 			TrialDays:          plan.TrialDays,
+			IsPrivate:          plan.IsPrivate,
 			Features:           features,
 		})
 	}
@@ -269,6 +273,7 @@ func (s *Service) ListPlansByActiveStatus(ctx context.Context, active bool) ([]d
 			Icon:               plan.Icon,
 			OriginalPriceCents: pgconv.PgInt4ToIntPtr(plan.OriginalPriceCents),
 			TrialDays:          plan.TrialDays,
+			IsPrivate:          plan.IsPrivate,
 			Features:           features,
 		})
 	}
@@ -293,6 +298,7 @@ func (s *Service) UpdatePlan(ctx context.Context, planId uuid.UUID, req domain.U
 		Icon:               currentPlan.Icon,
 		OriginalPriceCents: currentPlan.OriginalPriceCents,
 		TrialDays:          currentPlan.TrialDays,
+		IsPrivate:          currentPlan.IsPrivate,
 	}
 	domain.ApplyUpdatePlanParams(req, &arg)
 

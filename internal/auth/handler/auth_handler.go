@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/cache"
+	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/validate"
 	"github.com/ProTrack-Solutions/protrack-api/internal/auth/adapters/jwt"
 	"github.com/ProTrack-Solutions/protrack-api/internal/auth/domain"
 	"github.com/ProTrack-Solutions/protrack-api/internal/auth/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/config"
 	"github.com/ProTrack-Solutions/protrack-api/internal/logger/discord"
+	planInvitesHandler "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/handler"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -358,7 +360,18 @@ func (h *Handler) Register(c *gin.Context) {
 
 	res, err := h.service.Register(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		status := planInvitesHandler.StatusFor(err)
+		switch {
+		case errors.Is(err, service.ErrPlanRequired),
+			errors.Is(err, service.ErrPlanUnavailable),
+			errors.Is(err, service.ErrInvalidUserEmail),
+			errors.Is(err, validate.ErrPasswordTooShort),
+			errors.Is(err, validate.ErrPasswordWeak):
+			status = http.StatusBadRequest
+		case errors.Is(err, service.ErrEmailInUse):
+			status = http.StatusConflict
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 

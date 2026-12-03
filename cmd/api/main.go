@@ -47,6 +47,7 @@ import (
 	customersRepository "github.com/ProTrack-Solutions/protrack-api/internal/customers/repository"
 	customersService "github.com/ProTrack-Solutions/protrack-api/internal/customers/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/database"
+	dbsqlc "github.com/ProTrack-Solutions/protrack-api/internal/database/sqlc"
 	departmentModulesHandler "github.com/ProTrack-Solutions/protrack-api/internal/department_modules/handler"
 	departmentModulesRepo "github.com/ProTrack-Solutions/protrack-api/internal/department_modules/repository"
 	departmentModulesService "github.com/ProTrack-Solutions/protrack-api/internal/department_modules/service"
@@ -80,9 +81,14 @@ import (
 	paymentsService "github.com/ProTrack-Solutions/protrack-api/internal/payments/service"
 	planFeaturesRepository "github.com/ProTrack-Solutions/protrack-api/internal/plan_features/repository"
 	planFeaturesService "github.com/ProTrack-Solutions/protrack-api/internal/plan_features/service"
+	planInvitesHandler "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/handler"
+	planInvitesRepository "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/repository"
+	planInvitesService "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/service"
 	plansHandler "github.com/ProTrack-Solutions/protrack-api/internal/plans/handler"
 	plansRepository "github.com/ProTrack-Solutions/protrack-api/internal/plans/repository"
 	plansService "github.com/ProTrack-Solutions/protrack-api/internal/plans/service"
+	platformHandler "github.com/ProTrack-Solutions/protrack-api/internal/platform/handler"
+	platformService "github.com/ProTrack-Solutions/protrack-api/internal/platform/service"
 	platformAdminsHandler "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/handler"
 	platformAdminsRepository "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/repository"
 	platformAdminsService "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/service"
@@ -291,6 +297,7 @@ func main() {
 	companySettingsService := companySettingsService.NewService(companySettingsRepo)
 	plansFeatureSvc := planFeaturesService.NewService(plansFeatureRepo, db.Pool)
 	plansService := plansService.NewService(clientStripe, plansRepository, plansFeatureSvc, db.Pool)
+	planInvitesService := planInvitesService.NewService(planInvitesRepository.NewRepository(db.Pool), plansService, cfg.FrontendURL)
 	platformAdminsService := platformAdminsService.NewService(platformAdminsRepository, cfg, jwtManager)
 	subscriptionsService := subscriptionsService.NewService(subscriptionsRepository, db.Pool)
 	subscriptionPaymentMethodsService := subscriptionPaymentMethodsService.NewService(subscriptionPaymentMethodsRepository, db.Pool)
@@ -319,6 +326,7 @@ func main() {
 		cfg,
 		companySettingsService,
 		departmentModulesService,
+		planInvitesService,
 	)
 	customersService := customersService.NewService(customersRepository, db.Pool)
 	saleItemsService := saleItemsService.NewService(saleItemsRepository, db.Pool, productsRepository)
@@ -385,6 +393,8 @@ func main() {
 	receivableRemindersHandler := receivableRemindersHandler.NewHandler(receivableRemindersService, jwtManager, blacklist, departmentModulesService)
 	annoucementsHandler := annoucementsHandler.NewHandler(annountmentsService, jwtManager, blacklist)
 	plansHandler := plansHandler.NewHandler(plansService, jwtManager, blacklist)
+	planInvitesHandler := planInvitesHandler.NewHandler(planInvitesService, jwtManager, blacklist)
+	platformHandler := platformHandler.NewHandler(platformService.NewService(dbsqlc.New(db.Pool), plansService, plansFeatureSvc), jwtManager, blacklist)
 	platformAdminsHandler := platformAdminsHandler.NewHandler(platformAdminsService, cfg, rateLimiter)
 	stripeHandler := stripeHandler.NewHandler(stripeService, cfg)
 	subscriptionManagementHandler := subscriptionManagementHandler.NewHandler(subscriptionManagementService, jwtManager, blacklist)
@@ -428,6 +438,8 @@ func main() {
 	cashRegisterHandler.RegisterRoutes(api)
 	annoucementsHandler.RegisterRoutes(api)
 	plansHandler.RegisterRoutes(api)
+	planInvitesHandler.RegisterRoutes(api)
+	platformHandler.RegisterRoutes(api)
 	platformAdminsHandler.RegisterRoutes(api)
 	subscriptionPaymentMethodsHandler.RegisterRoutes(api)
 	subscriptionsHandler.RegisterRoute(api)
