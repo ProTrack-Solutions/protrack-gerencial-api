@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog/log"
 
 	pgconv "github.com/ProTrack-Solutions/protrack-api/internal/adapters/pgtype"
 	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/validate"
@@ -411,8 +410,6 @@ func (s *Service) CreateUserTx(ctx context.Context, tx db.DBTX, companyId uuid.U
 	req.Normalize()
 
 	repoTx := db.New(tx)
-
-	log.Info().Str("password", req.Password).Msg("password")
 
 	if err := validate.ValidPassword(req.Password); err != nil {
 		return uuid.Nil, err

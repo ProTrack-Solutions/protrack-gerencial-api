@@ -61,7 +61,10 @@ type RegisterRequest struct {
 	} `json:"company" validate:"required"`
 
 	Payment struct {
-		PlanID       uuid.UUID `json:"plan_id" validate:"required"`
+		// Informe plan_id (plano público) ou invite_token (link de assinatura de
+		// um plano customizado). Com invite_token, o plano vem do convite.
+		PlanID       uuid.UUID `json:"plan_id" validate:"required_without=InviteToken"`
+		InviteToken  string    `json:"invite_token"`
 		CardToken    string    `json:"card_token" validate:"required"`
 		Type         string    `json:"type" validate:"required"`
 		CardBrand    string    `json:"card_brand" validate:"required"`
