@@ -27,6 +27,7 @@ type CreatePlanRequest struct {
 	Icon                string                                   `json:"icon" validate:"required"`
 	OriginalValueAmount float64                                  `json:"original_value_amount"` // Preço "de" exibido riscado no front (opcional, maior que value_amount)
 	TrialDays           int32                                    `json:"trial_days" validate:"gte=0"`
+	IsPrivate           bool                                     `json:"is_private"` // Plano customizado: fora da listagem pública, assinado só via convite
 	Features            []plansFeatures.CreatePlanFeatureRequest `json:"features" validate:"required"`
 }
 
@@ -46,6 +47,7 @@ type PlanResponse struct {
 	Icon               string                              `json:"icon"`
 	OriginalPriceCents *int32                              `json:"original_price_cents"` // Preço "de" (riscado); null quando não há desconto
 	TrialDays          int32                               `json:"trial_days"`
+	IsPrivate          bool                                `json:"is_private"`
 	Features           []plansFeatures.PlanFeatureResponse `json:"features"`
 }
 
@@ -60,6 +62,7 @@ type UpdatePlanParams struct {
 	Icon                *string  `json:"icon"`
 	OriginalValueAmount *float64 `json:"original_value_amount"` // Enviar 0 remove o preço "de" do plano
 	TrialDays           *int32   `json:"trial_days" validate:"omitempty,gte=0"`
+	IsPrivate           *bool    `json:"is_private"`
 }
 
 // ToPriceCents converte um valor em reais para centavos.
@@ -118,5 +121,9 @@ func ApplyUpdatePlanParams(
 
 	if req.TrialDays != nil {
 		arg.TrialDays = *req.TrialDays
+	}
+
+	if req.IsPrivate != nil {
+		arg.IsPrivate = *req.IsPrivate
 	}
 }

@@ -96,6 +96,7 @@ type Querier interface {
 	CreatePaymentMethod(ctx context.Context, arg CreatePaymentMethodParams) error
 	CreatePlan(ctx context.Context, arg CreatePlanParams) (pgtype.UUID, error)
 	CreatePlanFeature(ctx context.Context, arg CreatePlanFeatureParams) error
+	CreatePlanInvite(ctx context.Context, arg CreatePlanInviteParams) (PlanInvite, error)
 	// Registra a entrada inicial em stock_movements na mesma instrução (produtos a granel não controlam estoque)
 	CreateProduct(ctx context.Context, arg CreateProductParams) (CreateProductRow, error)
 	CreateProductCategory(ctx context.Context, arg CreateProductCategoryParams) (ProductCategory, error)
@@ -243,6 +244,7 @@ type Querier interface {
 	GetPendingReceivablesByCustomer(ctx context.Context, arg GetPendingReceivablesByCustomerParams) ([]AccountsReceivable, error)
 	GetPendingSalesDetailedReport(ctx context.Context, arg GetPendingSalesDetailedReportParams) ([]GetPendingSalesDetailedReportRow, error)
 	GetPlanByID(ctx context.Context, id pgtype.UUID) (Plan, error)
+	GetPlanInviteByToken(ctx context.Context, token string) (PlanInvite, error)
 	GetPlatformAdminByEmail(ctx context.Context, email string) (PlatformAdmin, error)
 	// Por empresa: o mesmo código de fábrica (EAN) pode existir em várias empresas
 	GetProductByBarcode(ctx context.Context, arg GetProductByBarcodeParams) (Product, error)
@@ -343,6 +345,10 @@ type Querier interface {
 	ListItemsByDate(ctx context.Context, arg ListItemsByDateParams) ([]ListItemsByDateRow, error)
 	ListItemsBySaleForRestock(ctx context.Context, saleID pgtype.UUID) ([]ListItemsBySaleForRestockRow, error)
 	ListItemsFromPendingSale(ctx context.Context, saleID pgtype.UUID) ([]ListItemsFromPendingSaleRow, error)
+	// Resumo diário do alerta de estoque baixo, uma linha por empresa ativa com
+	// algum produto abaixo do limite low_stock (padrão 5). Produtos a granel não
+	// têm saldo controlado e ficam de fora. sample_names traz os 3 mais críticos.
+	ListLowStockSummaryGlobal(ctx context.Context) ([]ListLowStockSummaryGlobalRow, error)
 	ListModelVariations(ctx context.Context, arg ListModelVariationsParams) ([]ListModelVariationsRow, error)
 	ListModules(ctx context.Context) ([]Module, error)
 	ListModulesByDepartment(ctx context.Context, departmentID pgtype.UUID) ([]Module, error)
@@ -356,6 +362,8 @@ type Querier interface {
 	ListPaymentMethodIsActive(ctx context.Context, companyID pgtype.UUID) ([]PaymentMethod, error)
 	// Transferências pendentes que saem ou chegam no turno
 	ListPendingCashTransfers(ctx context.Context, sessionID pgtype.UUID) ([]ListPendingCashTransfersRow, error)
+	ListPlanInvites(ctx context.Context, planID pgtype.UUID) ([]PlanInvite, error)
+	// Listagem pública: planos privados (customizados) só são acessíveis por convite.
 	ListPlans(ctx context.Context) ([]Plan, error)
 	ListPlansByActiveStatus(ctx context.Context, active pgtype.Bool) ([]Plan, error)
 	ListProductCategoryByCompanyId(ctx context.Context, companyID pgtype.UUID) ([]ProductCategory, error)
@@ -428,9 +436,18 @@ type Querier interface {
 	NextSaleReturnNumber(ctx context.Context, companyID pgtype.UUID) (int32, error)
 	PayBill(ctx context.Context, arg PayBillParams) error
 	PaymentMethodBelongsToCompany(ctx context.Context, arg PaymentMethodBelongsToCompanyParams) (bool, error)
+	PlatformCreatePlanFeature(ctx context.Context, arg PlatformCreatePlanFeatureParams) (PlanFeature, error)
+	PlatformDeletePlanFeature(ctx context.Context, arg PlatformDeletePlanFeatureParams) (int64, error)
+	PlatformGetAdminByID(ctx context.Context, id pgtype.UUID) (PlatformGetAdminByIDRow, error)
+	// Consultas do painel adm (grupo /platform, protrack-adm-web).
+	// Todos os planos, inclusive desativados e privados.
+	PlatformListAllPlans(ctx context.Context) ([]Plan, error)
+	PlatformUpdatePlanFeature(ctx context.Context, arg PlatformUpdatePlanFeatureParams) (PlanFeature, error)
 	// Parcela zerada pela devolução: sem nada pago ela é cancelada; com pagamento
 	// parcial fica quitada
 	ReduceReceivableForReturn(ctx context.Context, arg ReduceReceivableForReturnParams) error
+	// Devolve o uso reservado quando o cadastro falha depois da reserva.
+	ReleasePlanInvite(ctx context.Context, id pgtype.UUID) error
 	// Desativa uma variação sem saldo (exclusão lógica, o histórico continua)
 	RemoveGridVariation(ctx context.Context, arg RemoveGridVariationParams) (int64, error)
 	RemoveModuleFromDepartment(ctx context.Context, arg RemoveModuleFromDepartmentParams) error
@@ -461,7 +478,11 @@ type Querier interface {
 	ReportSalesByProduct(ctx context.Context, arg ReportSalesByProductParams) ([]ReportSalesByProductRow, error)
 	ReportSalesBySeller(ctx context.Context, arg ReportSalesBySellerParams) ([]ReportSalesBySellerRow, error)
 	ReportStockMovements(ctx context.Context, arg ReportStockMovementsParams) ([]ReportStockMovementsRow, error)
+	// Reserva um uso do convite de forma atômica: só incrementa se o convite
+	// ainda é válido, então dois cadastros simultâneos não passam do limite.
+	ReservePlanInvite(ctx context.Context, token string) (PlanInvite, error)
 	ResolveCashTransfer(ctx context.Context, arg ResolveCashTransferParams) error
+	RevokePlanInvite(ctx context.Context, id pgtype.UUID) (int64, error)
 	ScheduleBill(ctx context.Context, arg ScheduleBillParams) error
 	// Modelos com mais de uma variação que casam com a busca (atalho de recompra)
 	SearchPurchaseModels(ctx context.Context, arg SearchPurchaseModelsParams) ([]SearchPurchaseModelsRow, error)

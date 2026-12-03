@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/normalize"
 	"time"
 
 	"github.com/alexedwards/argon2id"
@@ -11,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog/log"
 
 	pgconv "github.com/ProTrack-Solutions/protrack-api/internal/adapters/pgtype"
 	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/validate"
@@ -43,7 +43,7 @@ type RepositoryInterface interface {
 	CountUsers(ctx context.Context) (int64, error)
 	UpdateOwnProfile(ctx context.Context, req db.UpdateOwnProfileParams) error
 	ListUsersByCompanyID(ctx context.Context, companyId pgtype.UUID) ([]db.User, error)
-	UpdateUserStatus(ctx context.Context,arg db.UpdateUserStatusParams)error
+	UpdateUserStatus(ctx context.Context, arg db.UpdateUserStatusParams) error
 	WithTx(tx db.DBTX) *repository.Repository
 }
 
@@ -66,6 +66,8 @@ func NewService(repo *repository.Repository, pool *pgxpool.Pool, cfg *config.Con
 }
 
 func (s *Service) CreateUser(ctx context.Context, userId, companyId uuid.UUID, req domain.CreateUserParams) (domain.UserResponse, error) {
+	req.Normalize()
+
 	sub, err := s.subscriptionsService.GetSubscriptionByCompanyID(ctx, companyId)
 	if err != nil {
 		return domain.UserResponse{}, err
@@ -148,6 +150,8 @@ func (s *Service) DeleteUser(ctx context.Context, id pgtype.UUID) error {
 }
 
 func (s *Service) GetUserByEmail(ctx context.Context, email string) (domain.UserResponse, error) {
+	email = normalize.Email(email)
+
 	user, err := s.repo.GetUserByEmail(ctx, email)
 	if err != nil {
 		return domain.UserResponse{}, err
@@ -263,6 +267,8 @@ func (s *Service) UpdatePasswordHash(ctx context.Context, userId uuid.UUID, req 
 }
 
 func (s *Service) UpdateUser(ctx context.Context, id uuid.UUID, req domain.UpdateUserRequest) (domain.UserResponse, error) {
+	req.Normalize()
+
 	user, err := s.repo.GetUserById(ctx, pgconv.ParseUUIDToPgType(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -318,6 +324,8 @@ func (s *Service) UpdateUser(ctx context.Context, id uuid.UUID, req domain.Updat
 }
 
 func (s *Service) ValidatePassword(ctx context.Context, email string, password string) (domain.UserResponse, error) {
+	email = normalize.Email(email)
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return domain.UserResponse{}, err
@@ -399,9 +407,9 @@ func (s *Service) ResetPasswordHash(ctx context.Context, userId uuid.UUID, newPa
 }
 
 func (s *Service) CreateUserTx(ctx context.Context, tx db.DBTX, companyId uuid.UUID, req domain.CreateUserParams) (uuid.UUID, error) {
-	repoTx := db.New(tx)
+	req.Normalize()
 
-	log.Info().Str("password", req.Password).Msg("password")
+	repoTx := db.New(tx)
 
 	if err := validate.ValidPassword(req.Password); err != nil {
 		return uuid.Nil, err
@@ -440,6 +448,8 @@ func (s *Service) CreateUserTx(ctx context.Context, tx db.DBTX, companyId uuid.U
 }
 
 func (s *Service) UpdateOwnProfile(ctx context.Context, userId uuid.UUID, req domain.UpdateOwnProfileRequest) error {
+	req.Normalize()
+
 	user, err := s.repo.GetUserById(ctx, pgconv.ParseUUIDToPgType(userId))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -494,10 +504,10 @@ func (s *Service) ListUsersByCOmpany(ctx context.Context, companyId uuid.UUID) (
 	return response, nil
 }
 
-func (s *Service) UpdateUserStatus(ctx context.Context,id, userId uuid.UUID, req domain.UpdateUserStatusRequest) error {
-	return s.repo.UpdateUserStatus(ctx,db.UpdateUserStatusParams{
-		ID: pgconv.OptionalUUIDToPgType(id),
-		Status: req.Status,
+func (s *Service) UpdateUserStatus(ctx context.Context, id, userId uuid.UUID, req domain.UpdateUserStatusRequest) error {
+	return s.repo.UpdateUserStatus(ctx, db.UpdateUserStatusParams{
+		ID:        pgconv.OptionalUUIDToPgType(id),
+		Status:    req.Status,
 		UpdatedBy: pgconv.OptionalUUIDToPgType(userId),
 	})
 }

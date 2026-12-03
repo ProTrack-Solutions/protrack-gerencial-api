@@ -5,6 +5,7 @@ package eligibility
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	plansDomain "github.com/ProTrack-Solutions/protrack-api/internal/plans/domain"
 	subscriptionsDomain "github.com/ProTrack-Solutions/protrack-api/internal/subscriptions/domain"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // Feature do plano que libera o WhatsApp; o limite é a cota de mensagens do período
@@ -70,6 +72,9 @@ func (c *Checker) Check(ctx context.Context, companyID uuid.UUID) (Result, error
 	}
 
 	sub, err := c.subscriptions.GetSubscriptionByCompanyID(ctx, companyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return denied("a empresa não tem assinatura"), nil
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("assinatura da empresa %s: %w", companyID, err)
 	}
@@ -113,8 +118,14 @@ func (c *Checker) Check(ctx context.Context, companyID uuid.UUID) (Result, error
 	return Result{Allowed: true}, nil
 }
 
+// boolSetting configuração ausente vale false: na dúvida não envia WhatsApp nem cobra excedente.
+// Empresas criadas fora do cadastro (ou antigas) podem não ter as configurações padrão gravadas,
+// e isso não pode virar erro: derrubaria o worker de vendas vencidas de todas as empresas.
 func (c *Checker) boolSetting(ctx context.Context, companyID uuid.UUID, key enums.CompanySettingsKey) (bool, error) {
 	setting, err := c.settings.GetCompanySetting(ctx, companyID, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("configuração %s da empresa %s: %w", key, companyID, err)
 	}

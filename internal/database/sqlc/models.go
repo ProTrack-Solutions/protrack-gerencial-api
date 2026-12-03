@@ -906,6 +906,7 @@ type Plan struct {
 	ExternalPriceID    string             `json:"external_price_id"`
 	OriginalPriceCents pgtype.Int4        `json:"original_price_cents"`
 	TrialDays          int32              `json:"trial_days"`
+	IsPrivate          bool               `json:"is_private"`
 }
 
 type PlanFeature struct {
@@ -918,6 +919,19 @@ type PlanFeature struct {
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 	FeatureKey   string             `json:"feature_key"`
 	LimitValue   pgtype.Int4        `json:"limit_value"`
+}
+
+type PlanInvite struct {
+	ID        pgtype.UUID        `json:"id"`
+	Token     string             `json:"token"`
+	PlanID    pgtype.UUID        `json:"plan_id"`
+	MaxUses   int32              `json:"max_uses"`
+	UsedCount int32              `json:"used_count"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt pgtype.Timestamptz `json:"revoked_at"`
+	Note      pgtype.Text        `json:"note"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type PlatformAdmin struct {

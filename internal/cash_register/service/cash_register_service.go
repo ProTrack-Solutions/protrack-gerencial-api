@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/normalize"
 	"math"
 	"sort"
-	"strings"
 
 	pgconv "github.com/ProTrack-Solutions/protrack-api/internal/adapters/pgtype"
 	"github.com/ProTrack-Solutions/protrack-api/internal/cash_register/domain"
@@ -89,7 +89,7 @@ func (s *Service) ListRegisters(ctx context.Context, companyId uuid.UUID) ([]dom
 func (s *Service) CreateRegister(ctx context.Context, companyId uuid.UUID, req domain.SaveCashRegisterRequest) (domain.CashRegister, error) {
 	r, err := s.repo.CreateCashRegister(ctx, db.CreateCashRegisterParams{
 		CompanyID: pgconv.ParseUUIDToPgType(companyId),
-		Name:      strings.TrimSpace(req.Name),
+		Name:      normalize.Text(req.Name),
 	})
 	if err != nil {
 		return domain.CashRegister{}, err
@@ -129,7 +129,7 @@ func (s *Service) UpdateRegister(ctx context.Context, companyId, id uuid.UUID, r
 	r, err := s.repo.UpdateCashRegister(ctx, db.UpdateCashRegisterParams{
 		ID:        current.ID,
 		CompanyID: company,
-		Name:      strings.TrimSpace(req.Name),
+		Name:      normalize.Text(req.Name),
 		Active:    active,
 	})
 	if err != nil {

@@ -34,6 +34,8 @@ func NewService(repo *repository.Repository, pool *pgxpool.Pool) *Service {
 }
 
 func (s *Service) CreateBillCategories(ctx context.Context, req domain.CreateBillCategoriesRequest) error {
+	req.Normalize()
+
 	return s.repo.CreateBillCategories(ctx, db.CreateBillCategoriesParams{
 		CompanyID:   pgconv.ParseUUIDToPgType(req.CompanyID),
 		Name:        req.Name,

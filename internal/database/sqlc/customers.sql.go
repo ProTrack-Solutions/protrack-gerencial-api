@@ -419,6 +419,16 @@ WHERE c.company_id = $1
         OR c.email ILIKE '%' || $5::text || '%'
         OR c.whatsapp ILIKE '%' || $5::text || '%'
         OR c.mobile_phone ILIKE '%' || $5::text || '%'
+        -- CPF e telefones são gravados só com dígitos: busca digitada com máscara
+        -- ("123.456", "(11) 9876") também precisa encontrar
+        OR (
+            regexp_replace($5::text, '\D', '', 'g') <> ''
+            AND (
+                c.cpf LIKE '%' || regexp_replace($5::text, '\D', '', 'g') || '%'
+                OR c.whatsapp LIKE '%' || regexp_replace($5::text, '\D', '', 'g') || '%'
+                OR c.mobile_phone LIKE '%' || regexp_replace($5::text, '\D', '', 'g') || '%'
+            )
+        )
     )
     AND ($6::date IS NULL OR c.created_at >= $6::date)
     AND ($7::date IS NULL OR c.created_at < ($7::date + INTERVAL '1 day'))

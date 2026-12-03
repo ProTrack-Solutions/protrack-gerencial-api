@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/normalize"
 	"time"
 
 	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/cache"
+	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/validate"
 	"github.com/ProTrack-Solutions/protrack-api/internal/auth/adapters/jwt"
 	"github.com/ProTrack-Solutions/protrack-api/internal/auth/domain"
 	companiesDomain "github.com/ProTrack-Solutions/protrack-api/internal/companies/domain"
@@ -16,6 +18,8 @@ import (
 	"github.com/ProTrack-Solutions/protrack-api/internal/config"
 	"github.com/ProTrack-Solutions/protrack-api/internal/demo"
 	departmentModulesDomain "github.com/ProTrack-Solutions/protrack-api/internal/department_modules/domain"
+	planInvitesService "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/service"
+	plansDomain "github.com/ProTrack-Solutions/protrack-api/internal/plans/domain"
 	plansService "github.com/ProTrack-Solutions/protrack-api/internal/plans/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/shared/events"
 	stripeDomain "github.com/ProTrack-Solutions/protrack-api/internal/stripe/domain"
@@ -56,6 +60,16 @@ var (
 	// ErrDemoUnavailable é retornado quando a empresa demo ainda não foi
 	// criada (cmd/seed-demo) ou está inconsistente.
 	ErrDemoUnavailable = errors.New("demonstração indisponível no momento")
+
+	// ErrPlanRequired: o cadastro não trouxe plan_id nem invite_token.
+	ErrPlanRequired = errors.New("informe o plano ou o link de assinatura")
+	// ErrPlanUnavailable: plano inexistente, desativado ou privado (planos
+	// privados só podem ser assinados pelo link de assinatura).
+	ErrPlanUnavailable = errors.New("plano indisponível para assinatura")
+
+	// Validados no cadastro antes de qualquer chamada à Stripe.
+	ErrInvalidUserEmail = errors.New("e-mail do usuário inválido")
+	ErrEmailInUse       = errors.New("já existe uma conta com este e-mail")
 )
 
 type Service struct {
@@ -64,6 +78,7 @@ type Service struct {
 	paymentMethodsService *paymentMethodsService.Service
 	subscriptionService   *subscriptionService.Service
 	plansService          *plansService.Service
+	planInvites           *planInvitesService.Service
 	stripeService         *stripeService.Service
 	companySettings       companySettingsDomain.ServiceInterface
 	departmentModules     departmentModulesDomain.ServiceInterface
@@ -92,6 +107,7 @@ func NewService(stripeService *stripeService.Service,
 	cfg *config.Config,
 	companySettings companySettingsDomain.ServiceInterface,
 	departmentModules departmentModulesDomain.ServiceInterface,
+	planInvites *planInvitesService.Service,
 ) *Service {
 	return &Service{
 		stripeService:         stripeService,
@@ -100,6 +116,7 @@ func NewService(stripeService *stripeService.Service,
 		paymentMethodsService: paymentMethodsService,
 		subscriptionService:   subscriptionService,
 		plansService:          plansService,
+		planInvites:           planInvites,
 		jwtManager:            jwtManager,
 		pool:                  pool,
 		passwordResetStore:    passwordResetStore,
@@ -116,6 +133,8 @@ func NewService(stripeService *stripeService.Service,
 // sempre que as credenciais forem válidas (mesmo se a assinatura bloquear o
 // acesso), para que o handler consiga registrar quem tentou entrar.
 func (s *Service) Login(ctx context.Context, req domain.LoginRequest) (*domain.LoginResponse, *userDomain.UserResponse, error) {
+	req.Email = normalize.Email(req.Email)
+
 	if !jwt.IsUserAudience(req.Aud) {
 		return nil, nil, ErrInvalidAud
 	}
@@ -348,10 +367,26 @@ func (s *Service) GetUserFromContext(ctx context.Context, id uuid.UUID) (userDom
 }
 
 func (s *Service) Register(ctx context.Context, req domain.RegisterRequest) (*domain.RegisterResponse, error) {
-	plan, err := s.plansService.GetPlanByID(ctx, req.Payment.PlanID)
+	req.Normalize()
+
+	// Valida o usuário antes de reservar o convite e de criar cliente e
+	// assinatura na Stripe: um erro depois disso deixava cobrança órfã lá.
+	if err := s.validateRegisterUser(ctx, req); err != nil {
+		return nil, err
+	}
+
+	plan, releaseInvite, err := s.resolveRegisterPlan(ctx, req.Payment.PlanID, req.Payment.InviteToken)
 	if err != nil {
 		return nil, err
 	}
+	// O uso do convite foi reservado antes de cobrar: se o cadastro não chegar
+	// ao commit, o uso volta para o link.
+	registered := false
+	defer func() {
+		if !registered {
+			releaseInvite()
+		}
+	}()
 
 	periodStart := time.Now()
 	var periodEnd time.Time
@@ -442,7 +477,7 @@ func (s *Service) Register(ctx context.Context, req domain.RegisterRequest) (*do
 	}
 
 	err = s.subscriptionService.CreateSubscription(ctx, tx, companyId, subscriptionDomain.CreateSubscriptionRequest{
-		PlanId:                 req.Payment.PlanID,
+		PlanId:                 plan.ID,
 		PaymentMethodsId:       paymentId,
 		ExternalSubscriptionID: stripe.SubscriptionID,
 		Status:                 stripe.Status,
@@ -461,6 +496,7 @@ func (s *Service) Register(ctx context.Context, req domain.RegisterRequest) (*do
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	registered = true
 
 	return &domain.RegisterResponse{
 		CompanyID:          companyId,
@@ -472,7 +508,78 @@ func (s *Service) Register(ctx context.Context, req domain.RegisterRequest) (*do
 	}, nil
 }
 
+// validateRegisterUser repete as regras do CreateUserTx que podem ser checadas
+// antes da transação: senha, formato do e-mail e e-mail já cadastrado.
+func (s *Service) validateRegisterUser(ctx context.Context, req domain.RegisterRequest) error {
+	if err := validate.ValidPassword(req.User.Password); err != nil {
+		return err
+	}
+	if !validate.IsValidEmail(req.User.Email) {
+		return ErrInvalidUserEmail
+	}
+
+	_, err := s.userService.GetUserByEmail(ctx, req.User.Email)
+	switch {
+	case err == nil:
+		return ErrEmailInUse
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	default:
+		return err
+	}
+}
+
+// resolveRegisterPlan define o plano do cadastro. Com inviteToken, reserva um
+// uso do link e devolve a função que libera essa reserva; sem ele, aceita só
+// planos públicos e ativos. A função de liberação nunca é nil.
+func (s *Service) resolveRegisterPlan(ctx context.Context, planID uuid.UUID, inviteToken string) (plansDomain.PlanResponse, func(), error) {
+	noop := func() {}
+
+	if inviteToken == "" {
+		if planID == uuid.Nil {
+			return plansDomain.PlanResponse{}, noop, ErrPlanRequired
+		}
+		plan, err := s.plansService.GetPlanByID(ctx, planID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return plansDomain.PlanResponse{}, noop, ErrPlanUnavailable
+			}
+			return plansDomain.PlanResponse{}, noop, err
+		}
+		if !plan.Active || plan.IsPrivate {
+			return plansDomain.PlanResponse{}, noop, ErrPlanUnavailable
+		}
+		return plan, noop, nil
+	}
+
+	reservation, err := s.planInvites.Reserve(ctx, inviteToken)
+	if err != nil {
+		return plansDomain.PlanResponse{}, noop, err
+	}
+	release := func() {
+		// WithoutCancel: a reserva precisa ser devolvida mesmo se a requisição
+		// foi cancelada (é justamente um dos casos de falha).
+		if err := s.planInvites.Release(context.WithoutCancel(ctx), reservation.InviteID); err != nil {
+			log.Error().Err(err).Str("invite_id", reservation.InviteID.String()).Msg("Falha ao devolver uso do link de assinatura")
+		}
+	}
+
+	plan, err := s.plansService.GetPlanByID(ctx, reservation.PlanID)
+	if err != nil {
+		release()
+		return plansDomain.PlanResponse{}, noop, err
+	}
+	if !plan.Active {
+		release()
+		return plansDomain.PlanResponse{}, noop, ErrPlanUnavailable
+	}
+
+	return plan, release, nil
+}
+
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+	email = normalize.Email(email)
+
 	allowed, err := s.rateLimiter.Allow(ctx, "forgot_password:"+email, 3, time.Hour)
 	if err != nil {
 		log.Error().Err(err).Msg("Falha ao verificar rate limit de forgot-password")

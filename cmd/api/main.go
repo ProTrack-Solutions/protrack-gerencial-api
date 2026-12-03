@@ -51,6 +51,7 @@ import (
 	customersRepository "github.com/ProTrack-Solutions/protrack-api/internal/customers/repository"
 	customersService "github.com/ProTrack-Solutions/protrack-api/internal/customers/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/database"
+	dbsqlc "github.com/ProTrack-Solutions/protrack-api/internal/database/sqlc"
 	departmentModulesHandler "github.com/ProTrack-Solutions/protrack-api/internal/department_modules/handler"
 	departmentModulesRepo "github.com/ProTrack-Solutions/protrack-api/internal/department_modules/repository"
 	departmentModulesService "github.com/ProTrack-Solutions/protrack-api/internal/department_modules/service"
@@ -84,9 +85,14 @@ import (
 	paymentsService "github.com/ProTrack-Solutions/protrack-api/internal/payments/service"
 	planFeaturesRepository "github.com/ProTrack-Solutions/protrack-api/internal/plan_features/repository"
 	planFeaturesService "github.com/ProTrack-Solutions/protrack-api/internal/plan_features/service"
+	planInvitesHandler "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/handler"
+	planInvitesRepository "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/repository"
+	planInvitesService "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/service"
 	plansHandler "github.com/ProTrack-Solutions/protrack-api/internal/plans/handler"
 	plansRepository "github.com/ProTrack-Solutions/protrack-api/internal/plans/repository"
 	plansService "github.com/ProTrack-Solutions/protrack-api/internal/plans/service"
+	platformHandler "github.com/ProTrack-Solutions/protrack-api/internal/platform/handler"
+	platformService "github.com/ProTrack-Solutions/protrack-api/internal/platform/service"
 	platformAdminsHandler "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/handler"
 	platformAdminsRepository "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/repository"
 	platformAdminsService "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/service"
@@ -134,6 +140,7 @@ import (
 	vendorsRepository "github.com/ProTrack-Solutions/protrack-api/internal/vendors/repository"
 	vendorsService "github.com/ProTrack-Solutions/protrack-api/internal/vendors/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/worker"
+	workerHandler "github.com/ProTrack-Solutions/protrack-api/internal/worker/handler"
 	"github.com/gin-contrib/cors"
 
 	"github.com/gin-gonic/gin"
@@ -295,6 +302,7 @@ func main() {
 	companySettingsService := companySettingsService.NewService(companySettingsRepo)
 	plansFeatureSvc := planFeaturesService.NewService(plansFeatureRepo, db.Pool)
 	plansService := plansService.NewService(clientStripe, plansRepository, plansFeatureSvc, db.Pool)
+	planInvitesService := planInvitesService.NewService(planInvitesRepository.NewRepository(db.Pool), plansService, cfg.FrontendURL)
 	platformAdminsService := platformAdminsService.NewService(platformAdminsRepository, cfg, jwtManager)
 	subscriptionsService := subscriptionsService.NewService(subscriptionsRepository, db.Pool)
 	subscriptionPaymentMethodsService := subscriptionPaymentMethodsService.NewService(subscriptionPaymentMethodsRepository, db.Pool)
@@ -323,6 +331,7 @@ func main() {
 		cfg,
 		companySettingsService,
 		departmentModulesService,
+		planInvitesService,
 	)
 	customersService := customersService.NewService(customersRepository, db.Pool)
 	saleItemsService := saleItemsService.NewService(saleItemsRepository, db.Pool, productsRepository)
@@ -412,6 +421,8 @@ func main() {
 	receivableRemindersHandler := receivableRemindersHandler.NewHandler(receivableRemindersService, jwtManager, blacklist, departmentModulesService)
 	annoucementsHandler := annoucementsHandler.NewHandler(annountmentsService, jwtManager, blacklist)
 	plansHandler := plansHandler.NewHandler(plansService, jwtManager, blacklist)
+	planInvitesHandler := planInvitesHandler.NewHandler(planInvitesService, jwtManager, blacklist)
+	platformHandler := platformHandler.NewHandler(platformService.NewService(dbsqlc.New(db.Pool), plansService, plansFeatureSvc), jwtManager, blacklist)
 	platformAdminsHandler := platformAdminsHandler.NewHandler(platformAdminsService, cfg, rateLimiter)
 	stripeHandler := stripeHandler.NewHandler(stripeService, cfg)
 	subscriptionManagementHandler := subscriptionManagementHandler.NewHandler(subscriptionManagementService, jwtManager, blacklist)
@@ -419,6 +430,14 @@ func main() {
 	metaWhatsappHandler := metaWhatsappHandler.NewHandler(metaWhatsappService, cfg, discordLogger, jwtManager, blacklist, departmentModulesService)
 	modulesHandler := modulesHandler.NewHandler(modulesService, jwtManager, blacklist)
 	departmentModulesHandler := departmentModulesHandler.NewHandler(departmentModulesService, jwtManager, blacklist)
+
+	// Jobs agendados que também podem ser disparados por um platform admin
+	// (POST /api/v1/admin/workers/:job/run ou scripts/run-worker.sh)
+	workerRunner := worker.NewRunner()
+	workerRunner.Register(worker.JobOverdueSales, worker.OverdueSalesJob(salesService, ch, discordLogger))
+	workerRunner.Register(worker.JobBillsPayableOverdue, worker.BillsPayableOverdueJob(billsPayableService, discordLogger))
+	workerRunner.Register(worker.JobLowStock, worker.LowStockJob(productsService, ch, discordLogger))
+	workerHandler := workerHandler.NewHandler(workerRunner, jwtManager, blacklist, discordLogger)
 
 	api := r.Group("/api/v1")
 	usersHandler.RegisterRoutes(api)
@@ -448,6 +467,8 @@ func main() {
 	cashRegisterHandler.RegisterRoutes(api)
 	annoucementsHandler.RegisterRoutes(api)
 	plansHandler.RegisterRoutes(api)
+	planInvitesHandler.RegisterRoutes(api)
+	platformHandler.RegisterRoutes(api)
 	platformAdminsHandler.RegisterRoutes(api)
 	subscriptionPaymentMethodsHandler.RegisterRoutes(api)
 	subscriptionsHandler.RegisterRoute(api)
@@ -458,6 +479,7 @@ func main() {
 	companySettingsHandler.RegisterRoute(api)
 	modulesHandler.RegisterRoutes(api)
 	departmentModulesHandler.RegisterRoute(api)
+	workerHandler.RegisterRoutes(api)
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -473,8 +495,9 @@ func main() {
 		}
 	}()
 
-	worker.StartOverdueMonitor(salesService, ch, discordLogger)
-	worker.StartBillPayableOverdueMonitor(billsPayableService, discordLogger)
+	worker.StartOverdueMonitor(workerRunner, discordLogger)
+	worker.StartBillPayableOverdueMonitor(workerRunner, discordLogger)
+	worker.StartLowStockMonitor(workerRunner, discordLogger)
 	worker.StartWhatsAppUsageSyncWorker(subscriptionsService, metaWhatsappService, plansService, discordLogger)
 	// Cada consumidor no seu próprio canal (ver rabbitmq.MustChannel)
 	consumers.StartWhatsAppConsumer(rabbitmq.MustChannel(amqpConn, "whatsapp"), metaWhatsappService)

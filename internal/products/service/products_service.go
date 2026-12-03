@@ -41,6 +41,7 @@ type RepositoryInterface interface {
 	ListProductsByCompanyPaginated(ctx context.Context, arg db.ListProductsByCompanyPaginatedParams) ([]db.ListProductsByCompanyPaginatedRow, error)
 	CountProductsByCompany(ctx context.Context, companyID pgtype.UUID) (int64, error)
 	CountLowStockProductsByCompany(ctx context.Context, companyId pgtype.UUID) (int64, error)
+	ListLowStockSummaryGlobal(ctx context.Context) ([]db.ListLowStockSummaryGlobalRow, error)
 	GetGeneralTotalStockValue(ctx context.Context, companyId pgtype.UUID) (float64, error)
 	GetGlobalTotalStockQuantity(ctx context.Context, companyId pgtype.UUID) (int32, error)
 	ListStockEntries(ctx context.Context, arg db.ListStockEntriesParams) ([]db.ListStockEntriesRow, error)
@@ -73,6 +74,8 @@ func NewService(repo *repository.Repository, pool *pgxpool.Pool, plansSvc *plans
 }
 
 func (s *Service) CreateProduct(ctx context.Context, userId, companyId uuid.UUID, req domain.CreateProductRequest) (domain.ProductResponse, error) {
+	req.Normalize()
+
 	sub, err := s.subscriptionsService.GetSubscriptionByCompanyID(ctx, companyId)
 	if err != nil {
 		return domain.ProductResponse{}, err
@@ -400,6 +403,8 @@ func (s *Service) ListProductsByCompanyPaginated(ctx context.Context, companyId 
 }
 
 func (s *Service) UpdateProduct(ctx context.Context, companyId, id uuid.UUID, req domain.UpdateProductRequest) (domain.ProductResponse, error) {
+	req.Normalize()
+
 	currentProduct, err := s.repo.GetProductById(ctx, pgconv.ParseUUIDToPgType(id))
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && pgconv.PgUUIDToUUID(currentProduct.CompanyID) != companyId) {
 		return domain.ProductResponse{}, domain.ErrProductNotFound

@@ -58,6 +58,8 @@ func parseModules(raw interface{}) ([]departmentModulesDomain.ModuleResponse, er
 }
 
 func (s *Service) CreateDepartment(ctx context.Context, req domain.CreateDepartmentParams, companyId uuid.UUID, userId uuid.UUID) (domain.DepartmentResponse, error) {
+	req.Normalize()
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return domain.DepartmentResponse{}, err
@@ -175,6 +177,8 @@ func (s *Service) SetStatusDepartment(ctx context.Context, req domain.SetStatusD
 }
 
 func (s *Service) UpdateDepartment(ctx context.Context, id uuid.UUID, userId uuid.UUID, req domain.UpdateDepartmentParams) (domain.DepartmentResponse, error) {
+	req.Normalize()
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return domain.DepartmentResponse{}, err

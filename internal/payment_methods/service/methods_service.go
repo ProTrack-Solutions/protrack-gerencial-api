@@ -35,6 +35,8 @@ func NewService(repo *repository.Repository, pool *pgxpool.Pool) *Service {
 }
 
 func (s *Service) CreatePaymentMethod(ctx context.Context, req domain.CreatePaymentMethodRequest) error {
+	req.Normalize()
+
 	return s.repo.CreatePaymentMethod(ctx, db.CreatePaymentMethodParams{
 		CompanyID: pgconv.ParseUUIDToPgType(req.CompanyID),
 		Name:      req.Name,

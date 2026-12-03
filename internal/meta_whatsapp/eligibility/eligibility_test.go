@@ -12,6 +12,7 @@ import (
 	plansDomain "github.com/ProTrack-Solutions/protrack-api/internal/plans/domain"
 	subscriptionsDomain "github.com/ProTrack-Solutions/protrack-api/internal/subscriptions/domain"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type fake struct {
@@ -19,9 +20,16 @@ type fake struct {
 	hasFeature     bool
 	limit, sent    int64
 	periodStart    time.Time
+
+	// simulam linhas ausentes no banco
+	missingSettings     map[enums.CompanySettingsKey]bool
+	missingSubscription bool
 }
 
 func (f *fake) GetSubscriptionByCompanyID(ctx context.Context, id uuid.UUID) (subscriptionsDomain.SubscriptionResponse, error) {
+	if f.missingSubscription {
+		return subscriptionsDomain.SubscriptionResponse{}, pgx.ErrNoRows
+	}
 	return subscriptionsDomain.SubscriptionResponse{CurrentPeriodEnd: time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)}, nil
 }
 
@@ -39,6 +47,9 @@ func (f *fake) CountMessagesInPeriod(ctx context.Context, id uuid.UUID, start, e
 }
 
 func (f *fake) GetCompanySetting(ctx context.Context, id uuid.UUID, key enums.CompanySettingsKey) (companySettingsDomain.CompanySettingResponse, error) {
+	if f.missingSettings[key] {
+		return companySettingsDomain.CompanySettingResponse{}, pgx.ErrNoRows
+	}
 	value := map[enums.CompanySettingsKey]bool{enums.IsWhatsappActive: f.active, enums.IsExcessUsage: f.excess}[key]
 	return companySettingsDomain.CompanySettingResponse{Value: value}, nil
 }
@@ -54,6 +65,11 @@ func TestCheck(t *testing.T) {
 		{"cota esgotada com excedente", fake{active: true, hasFeature: true, limit: 100, sent: 150, excess: true}, true},
 		{"WhatsApp desativado", fake{active: false, hasFeature: true, limit: 100}, false},
 		{"plano sem WhatsApp", fake{active: true, hasFeature: false}, false},
+		{"sem configuração is_whatsapp_active", fake{active: true, hasFeature: true, limit: 100,
+			missingSettings: map[enums.CompanySettingsKey]bool{enums.IsWhatsappActive: true}}, false},
+		{"cota esgotada sem configuração is_excess_usage", fake{active: true, hasFeature: true, limit: 100, sent: 100,
+			missingSettings: map[enums.CompanySettingsKey]bool{enums.IsExcessUsage: true}}, false},
+		{"empresa sem assinatura", fake{active: true, hasFeature: true, limit: 100, missingSubscription: true}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -282,6 +282,39 @@ WHERE p.company_id = $1
         AND cs.key = 'low_stock'
   ), 5)
   AND p.deleted_at IS NULL;
+-- Resumo diário do alerta de estoque baixo, uma linha por empresa ativa com
+-- algum produto abaixo do limite low_stock (padrão 5). Produtos a granel não
+-- têm saldo controlado e ficam de fora. sample_names traz os 3 mais críticos.
+-- name: ListLowStockSummaryGlobal :many
+WITH thresholds AS (
+    SELECT c.id AS company_id,
+        COALESCE((
+            SELECT (cs.value #>> '{}')::numeric
+            FROM company_settings cs
+            WHERE cs.company_id = c.id
+                AND cs.key = 'low_stock'
+        ), 5) AS threshold
+    FROM companies c
+    WHERE c.deleted_at IS NULL
+        AND c.status = 'ACTIVE'
+),
+low AS (
+    SELECT p.company_id,
+        p.name,
+        p.quantity,
+        ROW_NUMBER() OVER (PARTITION BY p.company_id ORDER BY p.quantity ASC, p.name ASC) AS rn
+    FROM products p
+        INNER JOIN thresholds t ON t.company_id = p.company_id
+    WHERE p.deleted_at IS NULL
+        AND p.sell_in_bulk = FALSE
+        AND p.quantity < t.threshold
+)
+SELECT company_id,
+    (COUNT(*) FILTER (WHERE quantity <= 0))::INT AS out_of_stock_count,
+    (COUNT(*) FILTER (WHERE quantity > 0))::INT AS low_stock_count,
+    COALESCE(array_agg(name ORDER BY rn) FILTER (WHERE rn <= 3), '{}')::TEXT[] AS sample_names
+FROM low
+GROUP BY company_id;
 -- name: GetGeneralTotalStockValue :one
 SELECT 
     COALESCE(SUM(quantity * cost_price), 0.0)::DOUBLE PRECISION AS total_cost_value

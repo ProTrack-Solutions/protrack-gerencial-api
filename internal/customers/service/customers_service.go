@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/normalize"
 
 	pgconv "github.com/ProTrack-Solutions/protrack-api/internal/adapters/pgtype"
 	"github.com/ProTrack-Solutions/protrack-api/internal/customers/domain"
@@ -44,6 +45,8 @@ func NewService(repo *repository.Repository, pool *pgxpool.Pool) *Service {
 }
 
 func (s *Service) CreateCustomer(ctx context.Context, req domain.CreateCustomersRequest) (uuid.UUID, error) {
+	req.Normalize()
+
 	id, err := s.repo.CreateCustomer(ctx, db.CreateCustomersParams{
 		CompanyID:           pgconv.ParseUUIDToPgType(req.CompanyID),
 		FullName:            req.FullName,
@@ -82,6 +85,8 @@ func (s *Service) DeleteCustomer(ctx context.Context, req domain.DeleteCustomerR
 }
 
 func (s *Service) GetCustomerByCPF(ctx context.Context, cpf string) (domain.CustomerResponse, error) {
+	cpf = normalize.Document(cpf)
+
 	customer, err := s.repo.GetCustomerByCPF(ctx, cpf)
 	if err != nil {
 		return domain.CustomerResponse{}, err
@@ -92,6 +97,8 @@ func (s *Service) GetCustomerByCPF(ctx context.Context, cpf string) (domain.Cust
 
 // GetCustomerByCPFForCompany busca pelo CPF só entre os clientes da empresa
 func (s *Service) GetCustomerByCPFForCompany(ctx context.Context, companyId uuid.UUID, cpf string) (domain.CustomerResponse, error) {
+	cpf = normalize.Document(cpf)
+
 	customer, err := db.New(s.pool).GetCustomerByCPFAndCompany(ctx, db.GetCustomerByCPFAndCompanyParams{
 		Cpf:       cpf,
 		CompanyID: pgconv.ParseUUIDToPgType(companyId),
@@ -344,6 +351,8 @@ func (s *Service) UpdateCustomerBalanceAddTx(ctx context.Context, tx db.DBTX, id
 }
 
 func (s *Service) UpdateCustomer(ctx context.Context, id uuid.UUID, req domain.UpdateCustomerRequest) error {
+	req.Normalize()
+
 	currentCustomer, err := s.repo.GetCustomerById(ctx, pgconv.ParseUUIDToPgType(id))
 	if err != nil {
 		return nil
