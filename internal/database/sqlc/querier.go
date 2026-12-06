@@ -429,13 +429,88 @@ type Querier interface {
 	NextSaleReturnNumber(ctx context.Context, companyID pgtype.UUID) (int32, error)
 	PayBill(ctx context.Context, arg PayBillParams) error
 	PaymentMethodBelongsToCompany(ctx context.Context, arg PaymentMethodBelongsToCompanyParams) (bool, error)
+	PlatformAdminEmailInUse(ctx context.Context, lower string) (bool, error)
+	PlatformCancelSubscriptionNow(ctx context.Context, id pgtype.UUID) error
+	PlatformCompanyDocumentInUse(ctx context.Context, document pgtype.Text) (bool, error)
+	// ---------------------------------------------------------------------------
+	// Uso da empresa
+	// ---------------------------------------------------------------------------
+	PlatformCompanyUsage(ctx context.Context, arg PlatformCompanyUsageParams) (PlatformCompanyUsageRow, error)
+	PlatformCompanyUserIDs(ctx context.Context, companyID pgtype.UUID) ([]pgtype.UUID, error)
+	// Admins ativos da empresa, para não deixar a empresa sem nenhum.
+	PlatformCountActiveAdmins(ctx context.Context, companyID pgtype.UUID) (int64, error)
+	PlatformCountActivePlatformAdmins(ctx context.Context) (int64, error)
+	PlatformCountCompanies(ctx context.Context) (int64, error)
+	PlatformCountUsers(ctx context.Context) (int64, error)
+	PlatformCreateAdmin(ctx context.Context, arg PlatformCreateAdminParams) (PlatformCreateAdminRow, error)
+	PlatformCreateAnnouncement(ctx context.Context, arg PlatformCreateAnnouncementParams) (pgtype.UUID, error)
+	// Uma cópia para cada empresa ativa; devolve o id da primeira.
+	PlatformCreateAnnouncementForAll(ctx context.Context, arg PlatformCreateAnnouncementForAllParams) (pgtype.UUID, error)
+	PlatformCreateManualSubscription(ctx context.Context, arg PlatformCreateManualSubscriptionParams) error
 	PlatformCreatePlanFeature(ctx context.Context, arg PlatformCreatePlanFeatureParams) (PlanFeature, error)
+	// Remove o aviso e, se ele foi publicado para todas, as outras cópias.
+	PlatformDeleteAnnouncement(ctx context.Context, arg PlatformDeleteAnnouncementParams) (int64, error)
+	PlatformDeleteCompany(ctx context.Context, id pgtype.UUID) (int64, error)
+	// Remove os usuários junto com a empresa; devolve os ids para derrubar as sessões.
+	PlatformDeleteCompanyUsers(ctx context.Context, companyID pgtype.UUID) ([]pgtype.UUID, error)
 	PlatformDeletePlanFeature(ctx context.Context, arg PlatformDeletePlanFeatureParams) (int64, error)
+	PlatformDeleteUser(ctx context.Context, id pgtype.UUID) (int64, error)
 	PlatformGetAdminByID(ctx context.Context, id pgtype.UUID) (PlatformGetAdminByIDRow, error)
+	PlatformGetAdminStatus(ctx context.Context, id pgtype.UUID) (string, error)
+	PlatformGetCompany(ctx context.Context, id pgtype.UUID) (PlatformGetCompanyRow, error)
+	// ---------------------------------------------------------------------------
+	// Assinaturas
+	// ---------------------------------------------------------------------------
+	PlatformGetCompanySubscription(ctx context.Context, companyID pgtype.UUID) (Subscription, error)
+	PlatformGetUser(ctx context.Context, id pgtype.UUID) (PlatformGetUserRow, error)
+	// ---------------------------------------------------------------------------
+	// Auditoria
+	// ---------------------------------------------------------------------------
+	PlatformInsertAuditLog(ctx context.Context, arg PlatformInsertAuditLogParams) error
+	// ---------------------------------------------------------------------------
+	// Admins da plataforma
+	// ---------------------------------------------------------------------------
+	PlatformListAdmins(ctx context.Context) ([]PlatformListAdminsRow, error)
 	// Consultas do painel adm (grupo /platform, protrack-adm-web).
 	// Todos os planos, inclusive desativados e privados.
 	PlatformListAllPlans(ctx context.Context) ([]Plan, error)
+	// ---------------------------------------------------------------------------
+	// Avisos
+	// ---------------------------------------------------------------------------
+	// Avisos publicados pelo painel (created_by é um admin da plataforma). Um aviso
+	// "para todas" é gravado como uma cópia por empresa no mesmo INSERT (mesmo
+	// created_at): aqui as cópias voltam a ser uma linha só, com company_id nulo.
+	PlatformListAnnouncements(ctx context.Context) ([]PlatformListAnnouncementsRow, error)
+	PlatformListAuditLog(ctx context.Context, arg PlatformListAuditLogParams) ([]PlatformListAuditLogRow, error)
+	// Consultas do painel adm (grupo /platform, protrack-adm-web): empresas,
+	// usuários, assinaturas, admins, avisos e auditoria de qualquer empresa.
+	// ---------------------------------------------------------------------------
+	// Empresas
+	// ---------------------------------------------------------------------------
+	// Página filtrada. plan_id filtra pelo plano da assinatura; no_subscription
+	// traz só as empresas sem assinatura.
+	PlatformListCompanies(ctx context.Context, arg PlatformListCompaniesParams) ([]PlatformListCompaniesRow, error)
+	PlatformListCompanyInvoices(ctx context.Context, companyID pgtype.UUID) ([]PlatformListCompanyInvoicesRow, error)
+	PlatformListSubscriptions(ctx context.Context) ([]PlatformListSubscriptionsRow, error)
+	// ---------------------------------------------------------------------------
+	// Usuários
+	// ---------------------------------------------------------------------------
+	PlatformListUsers(ctx context.Context, arg PlatformListUsersParams) ([]PlatformListUsersRow, error)
+	// Cancelamento no fim do período (assinatura manual): o acesso acaba em
+	// current_period_end, que o login já respeita.
+	PlatformScheduleSubscriptionCancel(ctx context.Context, id pgtype.UUID) error
+	PlatformSetAdminStatus(ctx context.Context, arg PlatformSetAdminStatusParams) (int64, error)
+	PlatformSetCompanyStatus(ctx context.Context, arg PlatformSetCompanyStatusParams) (int64, error)
+	// Estende o acesso; uma assinatura manual cancelada volta a valer.
+	PlatformSetSubscriptionPeriodEnd(ctx context.Context, arg PlatformSetSubscriptionPeriodEndParams) error
+	PlatformSetSubscriptionPlan(ctx context.Context, arg PlatformSetSubscriptionPlanParams) error
+	PlatformSetUserRole(ctx context.Context, arg PlatformSetUserRoleParams) (int64, error)
+	PlatformSetUserStatus(ctx context.Context, arg PlatformSetUserStatusParams) (int64, error)
+	PlatformUpdateCompany(ctx context.Context, arg PlatformUpdateCompanyParams) (int64, error)
 	PlatformUpdatePlanFeature(ctx context.Context, arg PlatformUpdatePlanFeatureParams) (PlanFeature, error)
+	PlatformUpdateUser(ctx context.Context, arg PlatformUpdateUserParams) (int64, error)
+	PlatformUserEmailInUse(ctx context.Context, arg PlatformUserEmailInUseParams) (bool, error)
+	PlatformUsernameInUse(ctx context.Context, arg PlatformUsernameInUseParams) (bool, error)
 	// Parcela zerada pela devolução: sem nada pago ela é cancelada; com pagamento
 	// parcial fica quitada
 	ReduceReceivableForReturn(ctx context.Context, arg ReduceReceivableForReturnParams) error
