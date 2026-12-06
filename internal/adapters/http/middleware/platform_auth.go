@@ -44,6 +44,19 @@ func PlatformAuthMiddleware(jwtManager *jwt.JWTManager, blacklist *cache.TokenBl
 			return
 		}
 
+		// Admin desativado pelo painel perde o acesso na hora, sem esperar o token expirar
+		disabled, err := blacklist.IsPlatformAdminDisabled(c.Request.Context(), claims.Subject)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			c.Abort()
+			return
+		}
+		if disabled {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "admin disabled"})
+			c.Abort()
+			return
+		}
+
 		c.Set("sub", claims.Subject)
 		c.Set("role", claims.Role)
 		c.Next()

@@ -92,6 +92,8 @@ import (
 	platformAdminsHandler "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/handler"
 	platformAdminsRepository "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/repository"
 	platformAdminsService "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/service"
+	platformOpsHandler "github.com/ProTrack-Solutions/protrack-api/internal/platform_ops/handler"
+	platformOpsService "github.com/ProTrack-Solutions/protrack-api/internal/platform_ops/service"
 	productsHandler "github.com/ProTrack-Solutions/protrack-api/internal/products/handler"
 	productsRepository "github.com/ProTrack-Solutions/protrack-api/internal/products/repository"
 	productsService "github.com/ProTrack-Solutions/protrack-api/internal/products/service"
@@ -395,7 +397,18 @@ func main() {
 	plansHandler := plansHandler.NewHandler(plansService, jwtManager, blacklist)
 	planInvitesHandler := planInvitesHandler.NewHandler(planInvitesService, jwtManager, blacklist)
 	platformHandler := platformHandler.NewHandler(platformService.NewService(dbsqlc.New(db.Pool), plansService, plansFeatureSvc), jwtManager, blacklist)
-	platformAdminsHandler := platformAdminsHandler.NewHandler(platformAdminsService, cfg, rateLimiter)
+	platformAdminsHandler := platformAdminsHandler.NewHandler(platformAdminsService, cfg, rateLimiter, jwtManager, blacklist)
+	platformOpsSvc := platformOpsService.NewService(platformOpsService.Deps{
+		Pool:      db.Pool,
+		Cfg:       cfg,
+		Blacklist: blacklist,
+		Plans:     plansService,
+		Companies: companiesService,
+		Users:     usersService,
+		Settings:  companySettingsService,
+		Resetter:  authService,
+	})
+	platformOpsHandler := platformOpsHandler.NewHandler(platformOpsSvc, jwtManager, blacklist)
 	stripeHandler := stripeHandler.NewHandler(stripeService, cfg)
 	subscriptionManagementHandler := subscriptionManagementHandler.NewHandler(subscriptionManagementService, jwtManager, blacklist)
 	labelHandler := labelHandler.NewHandler(labelService, jwtManager, blacklist, departmentModulesService)
@@ -412,6 +425,13 @@ func main() {
 	workerHandler := workerHandler.NewHandler(workerRunner, jwtManager, blacklist, discordLogger)
 
 	api := r.Group("/api/v1")
+	// Registra as alterações do painel adm (rotas /platform de qualquer módulo)
+	api.Use(middleware.PlatformAudit(func(ctx context.Context, e middleware.PlatformAuditEvent) error {
+		return platformOpsSvc.RecordAudit(ctx, platformOpsService.AuditRecord{
+			ActorID: e.ActorID, Action: e.Action, Path: e.Path, TargetID: e.TargetID,
+			Payload: e.Payload, StatusCode: e.StatusCode, IP: e.IP,
+		})
+	}))
 	usersHandler.RegisterRoutes(api)
 	companiesHandler.RegisterRoutes(api)
 	departmentsHandler.RegisterRoutes(api)
@@ -441,6 +461,7 @@ func main() {
 	planInvitesHandler.RegisterRoutes(api)
 	platformHandler.RegisterRoutes(api)
 	platformAdminsHandler.RegisterRoutes(api)
+	platformOpsHandler.RegisterRoutes(api)
 	subscriptionPaymentMethodsHandler.RegisterRoutes(api)
 	subscriptionsHandler.RegisterRoute(api)
 	stripeHandler.RegisterRoutes(api)
