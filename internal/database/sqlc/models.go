@@ -925,6 +925,18 @@ type PlatformAdmin struct {
 	DeletedAt    pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type PlatformAuditLog struct {
+	ID         pgtype.UUID        `json:"id"`
+	ActorID    pgtype.UUID        `json:"actor_id"`
+	Action     string             `json:"action"`
+	Path       string             `json:"path"`
+	TargetID   pgtype.UUID        `json:"target_id"`
+	Payload    pgtype.Text        `json:"payload"`
+	StatusCode int32              `json:"status_code"`
+	Ip         string             `json:"ip"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
 type Product struct {
 	ID                    pgtype.UUID        `json:"id"`
 	CompanyID             pgtype.UUID        `json:"company_id"`
