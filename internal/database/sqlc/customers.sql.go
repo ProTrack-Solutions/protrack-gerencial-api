@@ -182,7 +182,7 @@ func (q *Queries) DeleteCustomer(ctx context.Context, arg DeleteCustomerParams) 
 }
 
 const getCustomerByCPF = `-- name: GetCustomerByCPF :one
-SELECT id, company_id, full_name, birth_date, cpf, rg, marital_status, gender, whatsapp, mobile_phone, home_phone, email, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, balance_due, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, store_credit
+SELECT id, company_id, full_name, birth_date, cpf, rg, marital_status, gender, whatsapp, mobile_phone, home_phone, email, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, balance_due, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, store_credit, anonymized_at
 FROM customers
 WHERE cpf = $1
     AND deleted_at IS NULL
@@ -220,12 +220,13 @@ func (q *Queries) GetCustomerByCPF(ctx context.Context, cpf string) (Customer, e
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.StoreCredit,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
 
 const getCustomerByCPFAndCompany = `-- name: GetCustomerByCPFAndCompany :one
-SELECT id, company_id, full_name, birth_date, cpf, rg, marital_status, gender, whatsapp, mobile_phone, home_phone, email, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, balance_due, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, store_credit
+SELECT id, company_id, full_name, birth_date, cpf, rg, marital_status, gender, whatsapp, mobile_phone, home_phone, email, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, balance_due, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, store_credit, anonymized_at
 FROM customers
 WHERE cpf = $1
     AND company_id = $2
@@ -271,12 +272,13 @@ func (q *Queries) GetCustomerByCPFAndCompany(ctx context.Context, arg GetCustome
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.StoreCredit,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
 
 const getCustomerById = `-- name: GetCustomerById :one
-SELECT id, company_id, full_name, birth_date, cpf, rg, marital_status, gender, whatsapp, mobile_phone, home_phone, email, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, balance_due, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, store_credit
+SELECT id, company_id, full_name, birth_date, cpf, rg, marital_status, gender, whatsapp, mobile_phone, home_phone, email, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, balance_due, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, store_credit, anonymized_at
 FROM customers
 WHERE id = $1
     AND deleted_at IS NULL
@@ -314,6 +316,7 @@ func (q *Queries) GetCustomerById(ctx context.Context, id pgtype.UUID) (Customer
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.StoreCredit,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
@@ -344,7 +347,7 @@ func (q *Queries) GetCustomersPerformanceSummary(ctx context.Context, companyID 
 }
 
 const listCustomers = `-- name: ListCustomers :many
-SELECT id, company_id, full_name, birth_date, cpf, rg, marital_status, gender, whatsapp, mobile_phone, home_phone, email, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, balance_due, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, store_credit
+SELECT id, company_id, full_name, birth_date, cpf, rg, marital_status, gender, whatsapp, mobile_phone, home_phone, email, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, balance_due, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, store_credit, anonymized_at
 FROM customers
 WHERE company_id = $1
     AND deleted_at IS NULL
@@ -388,6 +391,7 @@ func (q *Queries) ListCustomers(ctx context.Context, companyID pgtype.UUID) ([]C
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.StoreCredit,
+			&i.AnonymizedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -401,7 +405,7 @@ func (q *Queries) ListCustomers(ctx context.Context, companyID pgtype.UUID) ([]C
 
 const listCustomersPaginate = `-- name: ListCustomersPaginate :many
 SELECT
-    c.id, c.company_id, c.full_name, c.birth_date, c.cpf, c.rg, c.marital_status, c.gender, c.whatsapp, c.mobile_phone, c.home_phone, c.email, c.address_street, c.address_number, c.address_complement, c.address_neighborhood, c.address_city, c.address_state, c.address_zipcode, c.address_country, c.balance_due, c.created_by, c.updated_by, c.deleted_by, c.created_at, c.updated_at, c.deleted_at, c.store_credit,
+    c.id, c.company_id, c.full_name, c.birth_date, c.cpf, c.rg, c.marital_status, c.gender, c.whatsapp, c.mobile_phone, c.home_phone, c.email, c.address_street, c.address_number, c.address_complement, c.address_neighborhood, c.address_city, c.address_state, c.address_zipcode, c.address_country, c.balance_due, c.created_by, c.updated_by, c.deleted_by, c.created_at, c.updated_at, c.deleted_at, c.store_credit, c.anonymized_at,
     count(*) OVER() AS total_count
 FROM customers c
 WHERE c.company_id = $1
@@ -479,6 +483,7 @@ type ListCustomersPaginateRow struct {
 	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt           pgtype.Timestamptz `json:"deleted_at"`
 	StoreCredit         pgtype.Numeric     `json:"store_credit"`
+	AnonymizedAt        pgtype.Timestamptz `json:"anonymized_at"`
 	TotalCount          int64              `json:"total_count"`
 }
 
@@ -529,6 +534,7 @@ func (q *Queries) ListCustomersPaginate(ctx context.Context, arg ListCustomersPa
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.StoreCredit,
+			&i.AnonymizedAt,
 			&i.TotalCount,
 		); err != nil {
 			return nil, err
