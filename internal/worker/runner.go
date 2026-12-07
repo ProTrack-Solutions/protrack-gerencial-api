@@ -13,6 +13,7 @@ const (
 	JobOverdueSales        = "overdue-sales"
 	JobBillsPayableOverdue = "bills-payable-overdue"
 	JobLowStock            = "low-stock"
+	JobPrivacyAnonymize    = "privacy-anonymize"
 )
 
 // Tempo máximo de uma execução, agendada ou manual

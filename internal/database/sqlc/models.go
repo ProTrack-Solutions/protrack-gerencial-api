@@ -690,6 +690,7 @@ type Company struct {
 	Cnae                    pgtype.Text        `json:"cnae"`
 	RegimeTributario        interface{}        `json:"regime_tributario"`
 	ExternalCompanyID       string             `json:"external_company_id"`
+	AnonymizedAt            pgtype.Timestamptz `json:"anonymized_at"`
 }
 
 type CompanyCertificate struct {
@@ -762,6 +763,7 @@ type Customer struct {
 	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt           pgtype.Timestamptz `json:"deleted_at"`
 	StoreCredit         pgtype.Numeric     `json:"store_credit"`
+	AnonymizedAt        pgtype.Timestamptz `json:"anonymized_at"`
 }
 
 type CustomerCreditMovement struct {
@@ -840,6 +842,17 @@ type InvoiceHistory struct {
 	PaidAt            pgtype.Timestamptz `json:"paid_at"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type LegalAcceptance struct {
+	ID         pgtype.UUID        `json:"id"`
+	UserID     pgtype.UUID        `json:"user_id"`
+	CompanyID  pgtype.UUID        `json:"company_id"`
+	Document   string             `json:"document"`
+	Version    string             `json:"version"`
+	Ip         string             `json:"ip"`
+	UserAgent  string             `json:"user_agent"`
+	AcceptedAt pgtype.Timestamptz `json:"accepted_at"`
 }
 
 type Module struct {
@@ -1198,6 +1211,7 @@ type User struct {
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt    pgtype.Timestamptz `json:"deleted_at"`
+	AnonymizedAt pgtype.Timestamptz `json:"anonymized_at"`
 }
 
 type Vendor struct {

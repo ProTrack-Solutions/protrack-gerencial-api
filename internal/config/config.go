@@ -59,6 +59,10 @@ type Config struct {
 	MetaWebhookVerifyToken       string
 	MetaAppSecret                string
 	StripeWhatsappOveragePriceID string
+
+	// Dias entre a exclusão e a anonimização dos dados pessoais (LGPD).
+	// Vazio ou inválido: 90.
+	PrivacyRetentionDays int
 }
 
 func LoadConfig() (*Config, error) {
@@ -103,6 +107,7 @@ func LoadConfig() (*Config, error) {
 		MetaWebhookVerifyToken:       getEnv("META_WEBHOOK_VERIFY_TOKEN"),
 		MetaAppSecret:                getEnv("META_APP_SECRET"),
 		StripeWhatsappOveragePriceID: getEnv("STRIPE_WHATSAPP_OVERAGE_PRICE_ID"),
+		PrivacyRetentionDays:         getEnvInt("PRIVACY_RETENTION_DAYS", 90),
 	}
 
 	return config, nil
@@ -135,4 +140,12 @@ func getEnvBool(key string) bool {
 	}
 
 	return b
+}
+
+func getEnvInt(key string, fallback int) int {
+	v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
+	if err != nil || v <= 0 {
+		return fallback
+	}
+	return v
 }

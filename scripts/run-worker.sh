@@ -5,7 +5,7 @@
 #   scripts/run-worker.sh list
 #   scripts/run-worker.sh <job> [-y]
 #
-# Jobs: overdue-sales | bills-payable-overdue | low-stock
+# Jobs: overdue-sales | bills-payable-overdue | low-stock | privacy-anonymize
 #
 # Variáveis de ambiente:
 #   API_URL                   padrão http://localhost:8080
@@ -29,7 +29,7 @@ JOB="$1"
 ASSUME_YES="${2:-}"
 
 case "$JOB" in
-  list | overdue-sales | bills-payable-overdue | low-stock) ;;
+  list | overdue-sales | bills-payable-overdue | low-stock | privacy-anonymize) ;;
   -h | --help) usage ;;
   *) echo "Job desconhecido: $JOB" >&2; usage ;;
 esac

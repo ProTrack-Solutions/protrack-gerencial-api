@@ -15,6 +15,7 @@ import (
 	"github.com/ProTrack-Solutions/protrack-api/internal/config"
 	"github.com/ProTrack-Solutions/protrack-api/internal/logger/discord"
 	planInvitesHandler "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/handler"
+	privacyDomain "github.com/ProTrack-Solutions/protrack-api/internal/privacy/domain"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -358,6 +359,9 @@ func (h *Handler) Register(c *gin.Context) {
 		return
 	}
 
+	req.IP = c.ClientIP()
+	req.UserAgent = c.Request.UserAgent()
+
 	res, err := h.service.Register(c.Request.Context(), req)
 	if err != nil {
 		status := planInvitesHandler.StatusFor(err)
@@ -365,6 +369,7 @@ func (h *Handler) Register(c *gin.Context) {
 		case errors.Is(err, service.ErrPlanRequired),
 			errors.Is(err, service.ErrPlanUnavailable),
 			errors.Is(err, service.ErrInvalidUserEmail),
+			errors.Is(err, privacyDomain.ErrTermsNotAccepted),
 			errors.Is(err, validate.ErrPasswordTooShort),
 			errors.Is(err, validate.ErrPasswordWeak):
 			status = http.StatusBadRequest
