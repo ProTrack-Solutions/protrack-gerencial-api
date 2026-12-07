@@ -20,6 +20,15 @@ type Querier interface {
 	// Incremento relativo + trava da linha pelo UPDATE evitam perder vendas concorrentes.
 	// Nenhuma linha retornada = produto inexistente, a granel ou sem saldo suficiente.
 	AdjustStock(ctx context.Context, arg AdjustStockParams) (AdjustStockRow, error)
+	// Fim do contrato: os clientes finais da empresa excluída deixam de ser
+	// identificáveis. Vendas e valores ficam (obrigação fiscal da empresa).
+	AnonymizeCustomersOfDeletedCompanies(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error)
+	// Mantém razão social e CNPJ (dados fiscais, não pessoais) e apaga os
+	// contatos, que em MEI/empresa individual costumam ser do próprio dono.
+	AnonymizeDeletedCompanies(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error)
+	// Usuários excluídos há mais tempo que o prazo de retenção perdem os dados
+	// pessoais. A linha fica para não quebrar o histórico (created_by etc.).
+	AnonymizeDeletedUsers(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error)
 	// Soma (ou subtrai, no estorno) o saldo e grava o novo custo; preço de venda só quando informado
 	ApplyPurchaseToProduct(ctx context.Context, arg ApplyPurchaseToProductParams) error
 	// Agrupa um produto já existente num modelo; saldo, histórico e vendas continuam no mesmo produto
@@ -86,6 +95,7 @@ type Querier interface {
 	// Variação nova com a entrada inicial de estoque na mesma instrução
 	CreateGridProduct(ctx context.Context, arg CreateGridProductParams) (pgtype.UUID, error)
 	CreateInvoiceHistory(ctx context.Context, arg CreateInvoiceHistoryParams) error
+	CreateLegalAcceptance(ctx context.Context, arg CreateLegalAcceptanceParams) error
 	CreatePaymentHistory(ctx context.Context, arg CreatePaymentHistoryParams) error
 	CreatePaymentMethod(ctx context.Context, arg CreatePaymentMethodParams) error
 	CreatePlan(ctx context.Context, arg CreatePlanParams) (pgtype.UUID, error)
@@ -291,6 +301,8 @@ type Querier interface {
 	GetTotalReceivedByPeriod(ctx context.Context, arg GetTotalReceivedByPeriodParams) (pgtype.Numeric, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDRow, error)
+	// Dados pessoais do próprio usuário, para a exportação (LGPD art. 18, II e V).
+	GetUserPersonalData(ctx context.Context, id pgtype.UUID) (GetUserPersonalDataRow, error)
 	GetVendorsById(ctx context.Context, arg GetVendorsByIdParams) (Vendor, error)
 	GridBarcodeExists(ctx context.Context, arg GridBarcodeExistsParams) (bool, error)
 	GridCategoryExists(ctx context.Context, arg GridCategoryExistsParams) (bool, error)
@@ -338,6 +350,7 @@ type Querier interface {
 	ListItemsByDate(ctx context.Context, arg ListItemsByDateParams) ([]ListItemsByDateRow, error)
 	ListItemsBySaleForRestock(ctx context.Context, saleID pgtype.UUID) ([]ListItemsBySaleForRestockRow, error)
 	ListItemsFromPendingSale(ctx context.Context, saleID pgtype.UUID) ([]ListItemsFromPendingSaleRow, error)
+	ListLegalAcceptancesByUser(ctx context.Context, userID pgtype.UUID) ([]ListLegalAcceptancesByUserRow, error)
 	// Resumo diário do alerta de estoque baixo, uma linha por empresa ativa com
 	// algum produto abaixo do limite low_stock (padrão 5). Produtos a granel não
 	// têm saldo controlado e ficam de fora. sample_names traz os 3 mais críticos.

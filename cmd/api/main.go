@@ -94,6 +94,8 @@ import (
 	platformAdminsService "github.com/ProTrack-Solutions/protrack-api/internal/platform_admins/service"
 	platformOpsHandler "github.com/ProTrack-Solutions/protrack-api/internal/platform_ops/handler"
 	platformOpsService "github.com/ProTrack-Solutions/protrack-api/internal/platform_ops/service"
+	privacyHandler "github.com/ProTrack-Solutions/protrack-api/internal/privacy/handler"
+	privacyService "github.com/ProTrack-Solutions/protrack-api/internal/privacy/service"
 	productsHandler "github.com/ProTrack-Solutions/protrack-api/internal/products/handler"
 	productsRepository "github.com/ProTrack-Solutions/protrack-api/internal/products/repository"
 	productsService "github.com/ProTrack-Solutions/protrack-api/internal/products/service"
@@ -312,6 +314,7 @@ func main() {
 	productsService := productsService.NewService(productsRepository, db.Pool, plansService, subscriptionsService)
 	invoiceHistoryService := invoiceHistoryService.NewServie(invoiceHistoryRepository, db.Pool)
 	stripeService := stripeService.NewService(cfg, subscriptionsService, invoiceHistoryService)
+	privacySvc := privacyService.NewService(db.Pool, time.Duration(cfg.PrivacyRetentionDays)*24*time.Hour)
 	authService := authService.NewService(
 		stripeService,
 		usersService,
@@ -329,6 +332,7 @@ func main() {
 		companySettingsService,
 		departmentModulesService,
 		planInvitesService,
+		privacySvc,
 	)
 	customersService := customersService.NewService(customersRepository, db.Pool)
 	saleItemsService := saleItemsService.NewService(saleItemsRepository, db.Pool, productsRepository)
@@ -422,6 +426,7 @@ func main() {
 	workerRunner.Register(worker.JobOverdueSales, worker.OverdueSalesJob(salesService, ch, discordLogger))
 	workerRunner.Register(worker.JobBillsPayableOverdue, worker.BillsPayableOverdueJob(billsPayableService, discordLogger))
 	workerRunner.Register(worker.JobLowStock, worker.LowStockJob(productsService, ch, discordLogger))
+	workerRunner.Register(worker.JobPrivacyAnonymize, worker.PrivacyAnonymizeJob(privacySvc, discordLogger))
 	workerHandler := workerHandler.NewHandler(workerRunner, jwtManager, blacklist, discordLogger)
 
 	api := r.Group("/api/v1")
@@ -459,6 +464,7 @@ func main() {
 	annoucementsHandler.RegisterRoutes(api)
 	plansHandler.RegisterRoutes(api)
 	planInvitesHandler.RegisterRoutes(api)
+	privacyHandler.NewHandler(privacySvc, jwtManager, blacklist).RegisterRoutes(api)
 	platformHandler.RegisterRoutes(api)
 	platformAdminsHandler.RegisterRoutes(api)
 	platformOpsHandler.RegisterRoutes(api)
@@ -480,6 +486,7 @@ func main() {
 	worker.StartOverdueMonitor(workerRunner, discordLogger)
 	worker.StartBillPayableOverdueMonitor(workerRunner, discordLogger)
 	worker.StartLowStockMonitor(workerRunner, discordLogger)
+	worker.StartPrivacyAnonymizeMonitor(workerRunner, discordLogger)
 	worker.StartWhatsAppUsageSyncWorker(subscriptionsService, metaWhatsappService, plansService, discordLogger)
 	consumers.StartWhatsAppConsumer(ch, metaWhatsappService)
 	consumers.StartAnnouncementsConsumer(ch, annountmentsService)

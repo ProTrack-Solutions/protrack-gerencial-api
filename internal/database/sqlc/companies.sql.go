@@ -63,7 +63,7 @@ VALUES (
         $17,
         $18
     )
-RETURNING id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id
+RETURNING id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id, anonymized_at
 `
 
 type CreateCompanyParams struct {
@@ -139,6 +139,7 @@ func (q *Queries) CreateCompany(ctx context.Context, arg CreateCompanyParams) (C
 		&i.Cnae,
 		&i.RegimeTributario,
 		&i.ExternalCompanyID,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
@@ -162,7 +163,7 @@ func (q *Queries) DeleteCompany(ctx context.Context, arg DeleteCompanyParams) er
 }
 
 const getCompanyByDocument = `-- name: GetCompanyByDocument :one
-SELECT id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id
+SELECT id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id, anonymized_at
 FROM companies
 WHERE document = $1
     AND deleted_at IS NULL
@@ -201,12 +202,13 @@ func (q *Queries) GetCompanyByDocument(ctx context.Context, document pgtype.Text
 		&i.Cnae,
 		&i.RegimeTributario,
 		&i.ExternalCompanyID,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
 
 const getCompanyByID = `-- name: GetCompanyByID :one
-SELECT id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id
+SELECT id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id, anonymized_at
 FROM companies
 WHERE id = $1
     AND deleted_at IS NULL
@@ -245,12 +247,13 @@ func (q *Queries) GetCompanyByID(ctx context.Context, id pgtype.UUID) (Company, 
 		&i.Cnae,
 		&i.RegimeTributario,
 		&i.ExternalCompanyID,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
 
 const listCompanies = `-- name: ListCompanies :many
-SELECT id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id
+SELECT id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id, anonymized_at
 FROM companies
 WHERE deleted_at IS NULL
 ORDER BY created_at DESC
@@ -295,6 +298,7 @@ func (q *Queries) ListCompanies(ctx context.Context) ([]Company, error) {
 			&i.Cnae,
 			&i.RegimeTributario,
 			&i.ExternalCompanyID,
+			&i.AnonymizedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -347,7 +351,7 @@ SET name = $2,
     updated_at = NOW()
 WHERE id = $1
     AND deleted_at IS NULL
-RETURNING id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id
+RETURNING id, name, trade_name, document, document_type, email, phone, website, address_street, address_number, address_complement, address_neighborhood, address_city, address_state, address_zipcode, address_country, status, timezone, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, inscricao_estadual, inscricao_estadual_isento, cnae, regime_tributario, external_company_id, anonymized_at
 `
 
 type UpdateCompanyParams struct {
@@ -423,6 +427,7 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (C
 		&i.Cnae,
 		&i.RegimeTributario,
 		&i.ExternalCompanyID,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }

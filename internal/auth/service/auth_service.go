@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/normalize"
+	"strings"
 	"time"
 
 	"github.com/ProTrack-Solutions/protrack-api/internal/adapters/cache"
@@ -21,6 +22,8 @@ import (
 	planInvitesService "github.com/ProTrack-Solutions/protrack-api/internal/plan_invites/service"
 	plansDomain "github.com/ProTrack-Solutions/protrack-api/internal/plans/domain"
 	plansService "github.com/ProTrack-Solutions/protrack-api/internal/plans/service"
+	privacyDomain "github.com/ProTrack-Solutions/protrack-api/internal/privacy/domain"
+	privacyService "github.com/ProTrack-Solutions/protrack-api/internal/privacy/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/shared/events"
 	stripeDomain "github.com/ProTrack-Solutions/protrack-api/internal/stripe/domain"
 	stripeService "github.com/ProTrack-Solutions/protrack-api/internal/stripe/service"
@@ -79,6 +82,7 @@ type Service struct {
 	subscriptionService   *subscriptionService.Service
 	plansService          *plansService.Service
 	planInvites           *planInvitesService.Service
+	privacy               *privacyService.Service
 	stripeService         *stripeService.Service
 	companySettings       companySettingsDomain.ServiceInterface
 	departmentModules     departmentModulesDomain.ServiceInterface
@@ -108,6 +112,7 @@ func NewService(stripeService *stripeService.Service,
 	companySettings companySettingsDomain.ServiceInterface,
 	departmentModules departmentModulesDomain.ServiceInterface,
 	planInvites *planInvitesService.Service,
+	privacy *privacyService.Service,
 ) *Service {
 	return &Service{
 		stripeService:         stripeService,
@@ -117,6 +122,7 @@ func NewService(stripeService *stripeService.Service,
 		subscriptionService:   subscriptionService,
 		plansService:          plansService,
 		planInvites:           planInvites,
+		privacy:               privacy,
 		jwtManager:            jwtManager,
 		pool:                  pool,
 		passwordResetStore:    passwordResetStore,
@@ -369,6 +375,13 @@ func (s *Service) GetUserFromContext(ctx context.Context, id uuid.UUID) (userDom
 func (s *Service) Register(ctx context.Context, req domain.RegisterRequest) (*domain.RegisterResponse, error) {
 	req.Normalize()
 
+	// O aceite é checado antes de qualquer cobrança na Stripe.
+	if !req.Legal.AcceptedTerms ||
+		strings.TrimSpace(req.Legal.TermsVersion) == "" ||
+		strings.TrimSpace(req.Legal.PrivacyVersion) == "" {
+		return nil, privacyDomain.ErrTermsNotAccepted
+	}
+
 	// Valida o usuário antes de reservar o convite e de criar cliente e
 	// assinatura na Stripe: um erro depois disso deixava cobrança órfã lá.
 	if err := s.validateRegisterUser(ctx, req); err != nil {
@@ -490,6 +503,15 @@ func (s *Service) Register(ctx context.Context, req domain.RegisterRequest) (*do
 	}
 
 	if err = s.companySettings.SetDefaultSettings(ctx, tx, companyId); err != nil {
+		return nil, err
+	}
+
+	if err = s.privacy.RecordAcceptancesTx(ctx, tx, userId, companyId, privacyDomain.Acceptance{
+		TermsVersion:   req.Legal.TermsVersion,
+		PrivacyVersion: req.Legal.PrivacyVersion,
+		IP:             req.IP,
+		UserAgent:      req.UserAgent,
+	}); err != nil {
 		return nil, err
 	}
 

@@ -39,7 +39,9 @@ type RegisterRequest struct {
 		Email    string `json:"email" validate:"required,email"`
 		Username string `json:"username" validate:"required"`
 		Password string `json:"password" validate:"required,min=8"`
-		Document string `json:"document" validate:"required"`
+		// Não é mais pedido no cadastro (não era gravado): mantido só para
+		// clientes antigos que ainda enviam o campo.
+		Document string `json:"document"`
 	} `json:"user" validate:"required"`
 
 	Company struct {
@@ -73,6 +75,18 @@ type RegisterRequest struct {
 		CardExpYear  int32     `json:"card_exp_year" validate:"required"`
 	} `json:"payment" validate:"required"`
 	IdempotencyKey string `json:"idempotency_key" validate:"required"`
+
+	// Aceite dos Termos de Uso e da Política de Privacidade, com as versões
+	// dos textos exibidos na tela. Sem aceite o cadastro é recusado.
+	Legal struct {
+		AcceptedTerms  bool   `json:"accepted_terms"`
+		TermsVersion   string `json:"terms_version"`
+		PrivacyVersion string `json:"privacy_version"`
+	} `json:"legal"`
+
+	// Preenchidos pelo handler, para a prova do aceite.
+	IP        string `json:"-"`
+	UserAgent string `json:"-"`
 }
 
 type RegisterResponse struct {

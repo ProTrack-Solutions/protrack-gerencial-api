@@ -49,7 +49,7 @@ INSERT INTO users(
         created_at
     )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at
+RETURNING id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, anonymized_at
 `
 
 type CreateUserParams struct {
@@ -98,6 +98,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
@@ -114,7 +115,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at
+SELECT id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, anonymized_at
 FROM users
 WHERE email = $1
     AND deleted_at IS NULL
@@ -140,13 +141,14 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
 SELECT 
-    u.id, u.name, u.email, u.username, u.password_hash, u.role, u.status, u.company_id, u.department_id, u.last_login_at, u.created_by, u.updated_by, u.deleted_by, u.created_at, u.updated_at, u.deleted_at,
+    u.id, u.name, u.email, u.username, u.password_hash, u.role, u.status, u.company_id, u.department_id, u.last_login_at, u.created_by, u.updated_by, u.deleted_by, u.created_at, u.updated_at, u.deleted_at, u.anonymized_at,
     d.name AS department_name
 FROM users u
 LEFT JOIN departments d ON u.department_id = d.id
@@ -171,6 +173,7 @@ type GetUserByIDRow struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+	AnonymizedAt   pgtype.Timestamptz `json:"anonymized_at"`
 	DepartmentName pgtype.Text        `json:"department_name"`
 }
 
@@ -194,13 +197,14 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDR
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.AnonymizedAt,
 		&i.DepartmentName,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at
+SELECT id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, anonymized_at
 FROM users
 WHERE deleted_at IS NULL
 ORDER BY created_at DESC
@@ -232,6 +236,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.AnonymizedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -244,7 +249,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 }
 
 const listUsersByCompany = `-- name: ListUsersByCompany :many
-SELECT id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at FROM users WHERE company_id = $1
+SELECT id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, anonymized_at FROM users WHERE company_id = $1
 `
 
 func (q *Queries) ListUsersByCompany(ctx context.Context, companyID pgtype.UUID) ([]User, error) {
@@ -273,6 +278,7 @@ func (q *Queries) ListUsersByCompany(ctx context.Context, companyID pgtype.UUID)
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.AnonymizedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -353,7 +359,7 @@ SET name = $2,
     updated_at = NOW()
 WHERE id = $1
     AND deleted_at IS NULL
-RETURNING id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at
+RETURNING id, name, email, username, password_hash, role, status, company_id, department_id, last_login_at, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at, anonymized_at
 `
 
 type UpdateUserParams struct {
@@ -394,6 +400,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
