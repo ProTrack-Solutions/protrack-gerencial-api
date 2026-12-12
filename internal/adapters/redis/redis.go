@@ -2,6 +2,7 @@ package redis_connection
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -15,23 +16,18 @@ type RedisClient struct {
 }
 
 func NewRedisConnection(cfg *config.Config) (*RedisClient, error) {
-	addr := fmt.Sprintf("%s:%s", cfg.RedisHost, cfg.RedisPort)
+	opts, err := redisOptions(cfg)
+	if err != nil {
+		log.Error().Err(err).Msg("invalid Redis configuration")
+		return nil, err
+	}
 
-	client := redis.NewClient(&redis.Options{
-		Addr:         addr,
-		Password:     cfg.RedisPassword,
-		DB:           0,
-		DialTimeout:  5 * time.Second,
-		ReadTimeout:  3 * time.Second,
-		WriteTimeout: 3 * time.Second,
-		PoolSize:     10,
-		MinIdleConns: 5,
-	})
+	client := redis.NewClient(opts)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	_, err := client.Ping(ctx).Result()
+	_, err = client.Ping(ctx).Result()
 	if err != nil {
 		log.Error().Err(err).Msg("failed to connect to Redis")
 		return nil, err
@@ -42,6 +38,33 @@ func NewRedisConnection(cfg *config.Config) (*RedisClient, error) {
 	return &RedisClient{
 		Client: client,
 	}, nil
+}
+
+// redisOptions usa REDIS_URL quando definida; senão, monta a conexão a partir
+// de REDIS_HOST, REDIS_PORT e REDIS_PASSWORD.
+func redisOptions(cfg *config.Config) (*redis.Options, error) {
+	opts := &redis.Options{
+		Addr:     fmt.Sprintf("%s:%s", cfg.RedisHost, cfg.RedisPort),
+		Password: cfg.RedisPassword,
+	}
+
+	if cfg.RedisURL != "" {
+		parsed, err := redis.ParseURL(cfg.RedisURL)
+		if err != nil {
+			// O erro original pode conter a URL com a senha, e este erro vai
+			// para o log e para o Discord.
+			return nil, errors.New("REDIS_URL inválida: use redis://usuario:senha@host:porta/db (ou rediss:// para TLS), com caracteres especiais da senha em URL-encoding")
+		}
+		opts = parsed
+	}
+
+	opts.DialTimeout = 5 * time.Second
+	opts.ReadTimeout = 3 * time.Second
+	opts.WriteTimeout = 3 * time.Second
+	opts.PoolSize = 10
+	opts.MinIdleConns = 5
+
+	return opts, nil
 }
 
 func (r *RedisClient) Close() error {
