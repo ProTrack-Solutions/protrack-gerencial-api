@@ -844,6 +844,14 @@ type InvoiceHistory struct {
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
 }
 
+type LabelTemplate struct {
+	CompanyID pgtype.UUID        `json:"company_id"`
+	Config    string             `json:"config"`
+	Logo      []byte             `json:"logo"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 type LegalAcceptance struct {
 	ID         pgtype.UUID        `json:"id"`
 	UserID     pgtype.UUID        `json:"user_id"`
