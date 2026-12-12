@@ -19,7 +19,7 @@ func NewRedisConnection(cfg *config.Config) (*RedisClient, error) {
 
 	client := redis.NewClient(&redis.Options{
 		Addr:         addr,
-		Password:     "",
+		Password:     cfg.RedisPassword,
 		DB:           0,
 		DialTimeout:  5 * time.Second,
 		ReadTimeout:  3 * time.Second,
