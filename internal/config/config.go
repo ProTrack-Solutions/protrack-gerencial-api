@@ -29,6 +29,7 @@ type Config struct {
 
 	RedisHost string
 	RedisPort string
+	RedisPassword string
 
 	Pepper string
 
@@ -83,6 +84,7 @@ func LoadConfig() (*Config, error) {
 		EvolutionKey:                 getEnv("EVOLUTION_KEY"),
 		RedisHost:                    getEnv("REDIS_HOST"),
 		RedisPort:                    getEnv("REDIS_PORT"),
+		RedisPassword:				  getEnv("REDIS_PASSWORD")
 		Pepper:                       getEnv("PEPPER"),
 		EvolutionApiUrl:              getEnv("EVOLUTION_API_URL"),
 		RabbitURL:                    getEnv("RABBITMQ_URL"),
