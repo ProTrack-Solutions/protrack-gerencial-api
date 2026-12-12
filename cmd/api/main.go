@@ -58,6 +58,7 @@ import (
 	invoiceHistoryRepository "github.com/ProTrack-Solutions/protrack-api/internal/invoice_history/repository"
 	invoiceHistoryService "github.com/ProTrack-Solutions/protrack-api/internal/invoice_history/service"
 	labelHandler "github.com/ProTrack-Solutions/protrack-api/internal/label/handler"
+	labelRepository "github.com/ProTrack-Solutions/protrack-api/internal/label/repository"
 	labelService "github.com/ProTrack-Solutions/protrack-api/internal/label/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/logger"
 	"github.com/ProTrack-Solutions/protrack-api/internal/logger/discord"
@@ -367,7 +368,7 @@ func main() {
 	saleReturnsService := saleReturnsService.NewService(saleReturnsRepository.NewRepository(db.Pool), db.Pool)
 	customerProfileService := customerProfileService.NewService(customerProfileRepository.NewRepository(db.Pool))
 	annountmentsService := annountmentsService.NewService(annountmentsRepository, db.Pool)
-	labelService := labelService.NewService(productsService)
+	labelService := labelService.NewService(productsService, companiesService, labelRepository.NewRepository(db.Pool))
 	modulesService := modulesService.NewService(modulesRepo)
 
 	companySettingsHandler := companySettingsHandler.NewHandler(companySettingsService, jwtManager, blacklist)

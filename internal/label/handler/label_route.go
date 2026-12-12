@@ -10,5 +10,9 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 	label.Use(middleware.RequireModule("inventory", h.queries))
 	{
 		label.POST("/download", h.DownloadLabels)
+		label.GET("/template", h.GetTemplate)
+		label.PUT("/template", h.SaveTemplate)
+		label.DELETE("/template", h.ResetTemplate)
+		label.POST("/preview", h.PreviewTemplate)
 	}
 }

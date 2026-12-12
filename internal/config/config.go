@@ -27,8 +27,12 @@ type Config struct {
 	EvolutionApi string
 	EvolutionKey string
 
-	RedisHost string
-	RedisPort string
+	// URL completa de conexão; quando definida, tem prioridade sobre
+	// RedisHost, RedisPort e RedisPassword.
+	RedisURL      string
+	RedisHost     string
+	RedisPort     string
+	RedisPassword string
 
 	Pepper string
 
@@ -81,8 +85,10 @@ func LoadConfig() (*Config, error) {
 		SecretKey:                    getEnv("JWT_SECRET"),
 		EvolutionApi:                 getEnv("EVOLUTION_API"),
 		EvolutionKey:                 getEnv("EVOLUTION_KEY"),
+		RedisURL:                     getEnv("REDIS_URL"),
 		RedisHost:                    getEnv("REDIS_HOST"),
 		RedisPort:                    getEnv("REDIS_PORT"),
+		RedisPassword:                getEnv("REDIS_PASSWORD"),
 		Pepper:                       getEnv("PEPPER"),
 		EvolutionApiUrl:              getEnv("EVOLUTION_API_URL"),
 		RabbitURL:                    getEnv("RABBITMQ_URL"),

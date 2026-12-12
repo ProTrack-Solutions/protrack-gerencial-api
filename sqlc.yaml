@@ -22,3 +22,5 @@ sql:
           # normal, que o Postgres consegue converter pra jsonb sem problema.
           - column: "company_settings.value"
             go_type: "string"
+          - column: "label_templates.config"
+            go_type: "string"
