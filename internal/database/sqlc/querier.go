@@ -146,6 +146,7 @@ type Querier interface {
 	DeleteCustomer(ctx context.Context, arg DeleteCustomerParams) error
 	DeleteDepartment(ctx context.Context, arg DeleteDepartmentParams) error
 	DeleteItemsBySale(ctx context.Context, saleID pgtype.UUID) error
+	DeleteLabelTemplate(ctx context.Context, companyID pgtype.UUID) error
 	DeletePlanFeature(ctx context.Context, id pgtype.UUID) error
 	// Só apaga produto da própria empresa; nenhuma linha = não encontrado
 	DeleteProduct(ctx context.Context, arg DeleteProductParams) (int64, error)
@@ -228,6 +229,7 @@ type Querier interface {
 	GetInventoryReport(ctx context.Context, arg GetInventoryReportParams) ([]GetInventoryReportRow, error)
 	GetInvoiceById(ctx context.Context, id pgtype.UUID) (InvoiceHistory, error)
 	GetInvoiceByMpPaymentId(ctx context.Context, externalPaymentID string) (InvoiceHistory, error)
+	GetLabelTemplate(ctx context.Context, companyID pgtype.UUID) (LabelTemplate, error)
 	GetLastReceivableReminder(ctx context.Context, accountReceivableID pgtype.UUID) (pgtype.Timestamptz, error)
 	GetMessageByMetaID(ctx context.Context, metaMessageID pgtype.Text) (WhatsappMessage, error)
 	GetModule(ctx context.Context, code string) (Module, error)
@@ -627,6 +629,7 @@ type Querier interface {
 	// (aproveita o UNIQUE (company_id, key) da tabela).
 	UpsertCompanySetting(ctx context.Context, arg UpsertCompanySettingParams) (CompanySetting, error)
 	UpsertCompanyWhatsAppConfig(ctx context.Context, arg UpsertCompanyWhatsAppConfigParams) (CompanyWhatsappConfig, error)
+	UpsertLabelTemplate(ctx context.Context, arg UpsertLabelTemplateParams) error
 	UpsertMonthlyUsage(ctx context.Context, arg UpsertMonthlyUsageParams) (WhatsappUsageMonthly, error)
 	UserTookPartInCashSession(ctx context.Context, arg UserTookPartInCashSessionParams) (bool, error)
 }

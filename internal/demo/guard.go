@@ -17,6 +17,7 @@ var blockedPrefixes = []string{
 	"/subscription-payment-methods", // cartões da assinatura
 	"/meta-whatsapp",                // envio de mensagens e configuração
 	"/company-settings",             // impede religar o WhatsApp da demo
+	"/label/template",               // logo enviado por um visitante apareceria para os outros
 }
 
 // IsBlockedAction indica se a rota (padrão do gin, ex.: "/api/v1/user/:id")
