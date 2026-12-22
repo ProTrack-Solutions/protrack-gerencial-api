@@ -27,6 +27,13 @@ type RepositoryInterface interface {
 	UpsertMonthlyUsage(ctx context.Context, arg db.UpsertMonthlyUsageParams) (db.WhatsappUsageMonthly, error)
 }
 
+// TemplateEventHandler recebe os eventos de template do webhook
+// (implementado pelo módulo whatsapp_automations).
+type TemplateEventHandler interface {
+	HandleTemplateStatusUpdate(ctx context.Context, metaTemplateID, event, reason string) error
+	HandleTemplateCategoryUpdate(ctx context.Context, metaTemplateID, newCategory string) error
+}
+
 type MetaClientInterface interface {
 	SendTemplateMessage(ctx context.Context, phoneNumberID, accessToken string, req SendMessageRequest) (metaMessageID string, err error)
 }

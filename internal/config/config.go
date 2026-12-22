@@ -58,6 +58,7 @@ type Config struct {
 	SuperAdiminPepper            string
 	PhoneNumberID                string
 	MetaAccessToken              string
+	MetaWabaID                   string // WABA da ProTrack, onde ficam os templates do catálogo
 	MetaSecretKey                string
 	StripeWhatsappMeterEventName string
 	MetaWebhookVerifyToken       string
@@ -108,6 +109,7 @@ func LoadConfig() (*Config, error) {
 		IsProduction:                 getEnvBool("IS_PRODUCTION"),
 		PhoneNumberID:                getEnv("META_PHONE_NUMBER_ID"),
 		MetaAccessToken:              getEnv("META_ACCESS_TOKEN"),
+		MetaWabaID:                   getEnv("META_WABA_ID"),
 		MetaSecretKey:                getEnv("META_SECRET_KEY"),
 		StripeWhatsappMeterEventName: getEnv("STRIPE_WHATSAPP_METER_EVENT_NAME"),
 		MetaWebhookVerifyToken:       getEnv("META_WEBHOOK_VERIFY_TOKEN"),
