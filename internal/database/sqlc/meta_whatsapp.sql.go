@@ -180,9 +180,15 @@ func (q *Queries) GetMessageByMetaID(ctx context.Context, metaMessageID pgtype.T
 const listApprovedTemplates = `-- name: ListApprovedTemplates :many
 SELECT id, meta_template_name, category, language_code, body_text, variables, is_platform_shared_eligible, meta_approval_status, created_at, updated_at, company_id, display_name, description, header_text, header_variable, footer_text, allowed_triggers, meta_template_id, rejection_reason, is_active FROM whatsapp_templates
 WHERE meta_approval_status = 'approved'
+  AND company_id IS NULL
+  AND is_active = true
+  AND (allowed_triggers = '{}' OR allowed_triggers && ARRAY['sale_overdue', 'due_reminder']::TEXT[])
 ORDER BY category, meta_template_name
 `
 
+// Templates que a empresa pode escolher para cobrança e lembrete (Configurações >
+// WhatsApp): só do catálogo da ProTrack, ativos e com finalidade de cobrança ou
+// lembrete. Sem finalidade ({}) são os templates anteriores ao catálogo.
 func (q *Queries) ListApprovedTemplates(ctx context.Context) ([]WhatsappTemplate, error) {
 	rows, err := q.db.Query(ctx, listApprovedTemplates)
 	if err != nil {

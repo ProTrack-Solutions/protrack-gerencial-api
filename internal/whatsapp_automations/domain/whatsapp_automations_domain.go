@@ -143,7 +143,15 @@ var (
 	ErrCustomTextRequired   = errors.New("o template usa um texto definido pela empresa: preencha custom_text")
 	ErrCustomTextTooLong    = errors.New("custom_text pode ter no máximo 200 caracteres")
 	ErrTriggerNotSupported  = errors.New("esse gatilho ainda não envia mensagens automáticas")
+	ErrBillingLayout        = errors.New("templates de cobrança e lembrete seguem o formato do envio atual: cabeçalho {{1}} = nome da empresa; corpo {{1}} cliente, {{2}} data da compra, {{3}} valor, {{4}} vencimento, {{5}} contato da empresa")
 )
+
+// BillingBodyLayout é a ordem fixa das variáveis do corpo que a cobrança de venda
+// vencida e o lembrete de vencimento enviam (sales_worker e receivable_reminders).
+var BillingBodyLayout = []Variable{VarCustomerName, VarPurchaseDate, VarAmount, VarDueDate, VarCompanyContact}
+
+// isBilling diz se a finalidade usa o envio atual de cobrança.
+func (t Trigger) isBilling() bool { return t == TriggerSaleOverdue || t == TriggerDueReminder }
 
 var (
 	nameRe        = regexp.MustCompile(`^[a-z0-9_]{1,512}$`)
@@ -284,7 +292,22 @@ func (r CreatePlatformTemplateRequest) Validate() error {
 		}
 	}
 
-	return ValidateTriggers(r.AllowedTriggers, vars)
+	if err := ValidateTriggers(r.AllowedTriggers, vars); err != nil {
+		return err
+	}
+	return ValidateBillingLayout(r.AllowedTriggers, r.HeaderVariable, r.Variables)
+}
+
+// ValidateBillingLayout exige o formato fixo quando o template tem finalidade de
+// cobrança ou lembrete, porque esses envios não usam o mapeamento de variáveis.
+func ValidateBillingLayout(triggers []Trigger, header *string, body []Variable) error {
+	if !slices.ContainsFunc(triggers, Trigger.isBilling) {
+		return nil
+	}
+	if header == nil || Variable(*header) != VarCompanyName || !slices.Equal(body, BillingBodyLayout) {
+		return ErrBillingLayout
+	}
+	return nil
 }
 
 // ValidateTriggers confere que cada finalidade existe e oferece todas as chaves.
@@ -438,8 +461,9 @@ type TriggerOption struct {
 	Automation *AutomationResponse `json:"automation"`
 }
 
-// SupportedTriggers são os gatilhos que o job já envia. Cobrança e lembrete
-// continuam no fluxo atual (company_settings) até a fase 3.
+// SupportedTriggers são os gatilhos de automação desta feature. Cobrança e
+// lembrete já existem em Configurações > WhatsApp (company_settings): o catálogo
+// só fornece templates para eles, com o formato de BillingBodyLayout.
 var SupportedTriggers = []Trigger{TriggerBirthday}
 
 // BirthdayPreview mostra o alcance da automação de aniversário no mês.
