@@ -12,7 +12,15 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func StartWhatsAppConsumer(amqpChan *amqp.Channel, metaWhatsapp *metaWhatsapp.Service) {
+// AutomationProcessor envia os disparos automáticos (whatsapp_automations).
+type AutomationProcessor interface {
+	ProcessDispatch(ctx context.Context, event events.WhatsAppAutomation) error
+}
+
+// routingKeyAutomation são os envios de automação; o resto da fila é cobrança de venda vencida.
+const routingKeyAutomation = "whatsapp.automacao"
+
+func StartWhatsAppConsumer(amqpChan *amqp.Channel, metaWhatsapp *metaWhatsapp.Service, automations AutomationProcessor) {
 	go func() {
 		// 1. Garante que a fila existe (Boa prática caso o container caia ou resete)
 		q, err := amqpChan.QueueDeclare(
@@ -57,6 +65,11 @@ func StartWhatsAppConsumer(amqpChan *amqp.Channel, metaWhatsapp *metaWhatsapp.Se
 
 		// 4. Loop infinito processando as mensagens conforme elas entram na fila
 		for d := range msgs {
+			if d.RoutingKey == routingKeyAutomation {
+				processAutomation(d, automations)
+				continue
+			}
+
 			var event events.WhatsApp
 
 			if err := json.Unmarshal(d.Body, &event); err != nil {
@@ -98,4 +111,23 @@ func StartWhatsAppConsumer(amqpChan *amqp.Channel, metaWhatsapp *metaWhatsapp.Se
 			}
 		}
 	}()
+}
+
+// processAutomation envia um disparo automático. Falha não volta para a fila:
+// o dispatch fica como failed com o motivo (reenvio manual na fase 3).
+func processAutomation(d amqp.Delivery, automations AutomationProcessor) {
+	var event events.WhatsAppAutomation
+	if err := json.Unmarshal(d.Body, &event); err != nil {
+		log.Error().Err(err).Msg("Erro ao desserializar envio de automação")
+		d.Ack(false)
+		return
+	}
+
+	if err := automations.ProcessDispatch(context.Background(), event); err != nil {
+		log.Error().Err(err).Str("dispatch_id", event.DispatchID.String()).Msg("Falha ao enviar WhatsApp de automação")
+		d.Nack(false, false)
+		return
+	}
+	log.Info().Str("dispatch_id", event.DispatchID.String()).Msg("WhatsApp de automação enviado")
+	d.Ack(false)
 }

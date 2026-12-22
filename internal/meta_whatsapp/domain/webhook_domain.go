@@ -1,5 +1,7 @@
 package domain
 
+import "encoding/json"
+
 type WebhookPayload struct {
 	Object string `json:"object"`
 	Entry  []struct {
@@ -27,6 +29,13 @@ type WebhookPayload struct {
 						ErrorData any    `json:"error_data"`
 					} `json:"errors"`
 				} `json:"statuses"`
+				// Campos de message_template_status_update e template_category_update
+				Event                   string      `json:"event"`
+				MessageTemplateID       json.Number `json:"message_template_id"`
+				MessageTemplateName     string      `json:"message_template_name"`
+				MessageTemplateLanguage string      `json:"message_template_language"`
+				Reason                  string      `json:"reason"`
+				NewCategory             string      `json:"new_category"`
 			} `json:"value"`
 			Field string `json:"field"`
 		} `json:"changes"`

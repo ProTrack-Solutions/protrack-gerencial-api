@@ -735,35 +735,38 @@ type CompanyWhatsappConfig struct {
 }
 
 type Customer struct {
-	ID                  pgtype.UUID        `json:"id"`
-	CompanyID           pgtype.UUID        `json:"company_id"`
-	FullName            string             `json:"full_name"`
-	BirthDate           pgtype.Date        `json:"birth_date"`
-	Cpf                 string             `json:"cpf"`
-	Rg                  pgtype.Text        `json:"rg"`
-	MaritalStatus       pgtype.Text        `json:"marital_status"`
-	Gender              interface{}        `json:"gender"`
-	Whatsapp            pgtype.Text        `json:"whatsapp"`
-	MobilePhone         pgtype.Text        `json:"mobile_phone"`
-	HomePhone           pgtype.Text        `json:"home_phone"`
-	Email               string             `json:"email"`
-	AddressStreet       pgtype.Text        `json:"address_street"`
-	AddressNumber       pgtype.Text        `json:"address_number"`
-	AddressComplement   pgtype.Text        `json:"address_complement"`
-	AddressNeighborhood pgtype.Text        `json:"address_neighborhood"`
-	AddressCity         pgtype.Text        `json:"address_city"`
-	AddressState        pgtype.Text        `json:"address_state"`
-	AddressZipcode      pgtype.Text        `json:"address_zipcode"`
-	AddressCountry      pgtype.Text        `json:"address_country"`
-	BalanceDue          pgtype.Numeric     `json:"balance_due"`
-	CreatedBy           pgtype.UUID        `json:"created_by"`
-	UpdatedBy           pgtype.UUID        `json:"updated_by"`
-	DeletedBy           pgtype.UUID        `json:"deleted_by"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt           pgtype.Timestamptz `json:"deleted_at"`
-	StoreCredit         pgtype.Numeric     `json:"store_credit"`
-	AnonymizedAt        pgtype.Timestamptz `json:"anonymized_at"`
+	ID                     pgtype.UUID        `json:"id"`
+	CompanyID              pgtype.UUID        `json:"company_id"`
+	FullName               string             `json:"full_name"`
+	BirthDate              pgtype.Date        `json:"birth_date"`
+	Cpf                    string             `json:"cpf"`
+	Rg                     pgtype.Text        `json:"rg"`
+	MaritalStatus          pgtype.Text        `json:"marital_status"`
+	Gender                 interface{}        `json:"gender"`
+	Whatsapp               pgtype.Text        `json:"whatsapp"`
+	MobilePhone            pgtype.Text        `json:"mobile_phone"`
+	HomePhone              pgtype.Text        `json:"home_phone"`
+	Email                  string             `json:"email"`
+	AddressStreet          pgtype.Text        `json:"address_street"`
+	AddressNumber          pgtype.Text        `json:"address_number"`
+	AddressComplement      pgtype.Text        `json:"address_complement"`
+	AddressNeighborhood    pgtype.Text        `json:"address_neighborhood"`
+	AddressCity            pgtype.Text        `json:"address_city"`
+	AddressState           pgtype.Text        `json:"address_state"`
+	AddressZipcode         pgtype.Text        `json:"address_zipcode"`
+	AddressCountry         pgtype.Text        `json:"address_country"`
+	BalanceDue             pgtype.Numeric     `json:"balance_due"`
+	CreatedBy              pgtype.UUID        `json:"created_by"`
+	UpdatedBy              pgtype.UUID        `json:"updated_by"`
+	DeletedBy              pgtype.UUID        `json:"deleted_by"`
+	CreatedAt              pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt              pgtype.Timestamptz `json:"deleted_at"`
+	StoreCredit            pgtype.Numeric     `json:"store_credit"`
+	AnonymizedAt           pgtype.Timestamptz `json:"anonymized_at"`
+	WhatsappMarketingOptIn bool               `json:"whatsapp_marketing_opt_in"`
+	WhatsappOptInAt        pgtype.Timestamptz `json:"whatsapp_opt_in_at"`
+	WhatsappOptOutAt       pgtype.Timestamptz `json:"whatsapp_opt_out_at"`
 }
 
 type CustomerCreditMovement struct {
@@ -1242,6 +1245,34 @@ type Vendor struct {
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 }
 
+type WhatsappAutomation struct {
+	ID           pgtype.UUID        `json:"id"`
+	CompanyID    pgtype.UUID        `json:"company_id"`
+	TriggerType  string             `json:"trigger_type"`
+	TemplateID   pgtype.UUID        `json:"template_id"`
+	StaticValues string             `json:"static_values"`
+	SendHour     int16              `json:"send_hour"`
+	DaysOffset   int16              `json:"days_offset"`
+	IsActive     bool               `json:"is_active"`
+	CreatedBy    pgtype.UUID        `json:"created_by"`
+	UpdatedBy    pgtype.UUID        `json:"updated_by"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
+type WhatsappAutomationDispatch struct {
+	ID                pgtype.UUID        `json:"id"`
+	AutomationID      pgtype.UUID        `json:"automation_id"`
+	CompanyID         pgtype.UUID        `json:"company_id"`
+	CustomerID        pgtype.UUID        `json:"customer_id"`
+	OccurrenceDate    pgtype.Date        `json:"occurrence_date"`
+	WhatsappMessageID pgtype.UUID        `json:"whatsapp_message_id"`
+	Status            string             `json:"status"`
+	Error             pgtype.Text        `json:"error"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
 type WhatsappMessage struct {
 	ID                 pgtype.UUID             `json:"id"`
 	CompanyID          pgtype.UUID             `json:"company_id"`
@@ -1264,11 +1295,21 @@ type WhatsappTemplate struct {
 	Category                 WhatsappMessageCategory `json:"category"`
 	LanguageCode             string                  `json:"language_code"`
 	BodyText                 string                  `json:"body_text"`
-	Variables                []byte                  `json:"variables"`
+	Variables                string                  `json:"variables"`
 	IsPlatformSharedEligible bool                    `json:"is_platform_shared_eligible"`
 	MetaApprovalStatus       string                  `json:"meta_approval_status"`
 	CreatedAt                pgtype.Timestamptz      `json:"created_at"`
 	UpdatedAt                pgtype.Timestamptz      `json:"updated_at"`
+	CompanyID                pgtype.UUID             `json:"company_id"`
+	DisplayName              string                  `json:"display_name"`
+	Description              string                  `json:"description"`
+	HeaderText               pgtype.Text             `json:"header_text"`
+	HeaderVariable           pgtype.Text             `json:"header_variable"`
+	FooterText               pgtype.Text             `json:"footer_text"`
+	AllowedTriggers          []string                `json:"allowed_triggers"`
+	MetaTemplateID           pgtype.Text             `json:"meta_template_id"`
+	RejectionReason          pgtype.Text             `json:"rejection_reason"`
+	IsActive                 bool                    `json:"is_active"`
 }
 
 type WhatsappUsageMonthly struct {

@@ -14,6 +14,7 @@ const (
 	JobBillsPayableOverdue = "bills-payable-overdue"
 	JobLowStock            = "low-stock"
 	JobPrivacyAnonymize    = "privacy-anonymize"
+	JobWhatsAppAutomations = "whatsapp-automations"
 )
 
 // Tempo máximo de uma execução, agendada ou manual

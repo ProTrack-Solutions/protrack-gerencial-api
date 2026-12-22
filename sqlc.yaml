@@ -24,3 +24,8 @@ sql:
             go_type: "string"
           - column: "label_templates.config"
             go_type: "string"
+          # Mesmo motivo: templates do catálogo e valores fixos das automações
+          - column: "whatsapp_templates.variables"
+            go_type: "string"
+          - column: "whatsapp_automations.static_values"
+            go_type: "string"

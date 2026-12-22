@@ -27,6 +27,12 @@ type Service struct {
 	MetaAccessToken              string
 	MetaSecretKey                string
 	StripeWhatsappOveragePriceID string
+	templateEvents               domain.TemplateEventHandler
+}
+
+// SetTemplateEventHandler liga o webhook de status de template ao catálogo.
+func (s *Service) SetTemplateEventHandler(h domain.TemplateEventHandler) {
+	s.templateEvents = h
 }
 
 func NewService(
@@ -218,7 +224,7 @@ func (s *Service) ListApprovedTemplates(ctx context.Context) ([]domain.Template,
 	for _, tp := range template {
 
 		var variables []string
-		if err := json.Unmarshal(tp.Variables, &variables); err != nil {
+		if err := json.Unmarshal([]byte(tp.Variables), &variables); err != nil {
 			return []domain.Template{}, err
 		}
 		response = append(response, domain.Template{
@@ -248,6 +254,20 @@ func (s *Service) HandleWebhookEvent(ctx context.Context, payload []byte) error 
 
 	for _, entry := range webhookPayload.Entry {
 		for _, change := range entry.Changes {
+			if s.templateEvents != nil && change.Value.MessageTemplateID != "" {
+				templateID := change.Value.MessageTemplateID.String()
+				switch change.Field {
+				case "message_template_status_update":
+					if err := s.templateEvents.HandleTemplateStatusUpdate(ctx, templateID, change.Value.Event, change.Value.Reason); err != nil {
+						return err
+					}
+				case "template_category_update":
+					if err := s.templateEvents.HandleTemplateCategoryUpdate(ctx, templateID, change.Value.NewCategory); err != nil {
+						return err
+					}
+				}
+			}
+
 			for _, status := range change.Value.Statuses {
 				var failureCode int
 				var failureReason string
@@ -358,7 +378,7 @@ func (s *Service) GetEligibleTemplateByName(ctx context.Context, key enums.Compa
 	}
 
 	var variables []string
-	if err := json.Unmarshal(template.Variables, &variables); err != nil {
+	if err := json.Unmarshal([]byte(template.Variables), &variables); err != nil {
 		return domain.Template{}, err
 	}
 

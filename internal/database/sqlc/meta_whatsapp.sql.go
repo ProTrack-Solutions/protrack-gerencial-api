@@ -108,9 +108,10 @@ func (q *Queries) GetCompanyWhatsAppConfig(ctx context.Context, companyID pgtype
 }
 
 const getEligibleTemplateByName = `-- name: GetEligibleTemplateByName :one
-SELECT id, meta_template_name, category, language_code, body_text, variables, is_platform_shared_eligible, meta_approval_status, created_at, updated_at FROM whatsapp_templates
+SELECT id, meta_template_name, category, language_code, body_text, variables, is_platform_shared_eligible, meta_approval_status, created_at, updated_at, company_id, display_name, description, header_text, header_variable, footer_text, allowed_triggers, meta_template_id, rejection_reason, is_active FROM whatsapp_templates
 WHERE meta_template_name = $1
   AND language_code = $2
+  AND company_id IS NULL
   AND is_platform_shared_eligible = true
   AND meta_approval_status = 'approved'
 `
@@ -136,6 +137,16 @@ func (q *Queries) GetEligibleTemplateByName(ctx context.Context, arg GetEligible
 		&i.MetaApprovalStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompanyID,
+		&i.DisplayName,
+		&i.Description,
+		&i.HeaderText,
+		&i.HeaderVariable,
+		&i.FooterText,
+		&i.AllowedTriggers,
+		&i.MetaTemplateID,
+		&i.RejectionReason,
+		&i.IsActive,
 	)
 	return i, err
 }
@@ -167,7 +178,7 @@ func (q *Queries) GetMessageByMetaID(ctx context.Context, metaMessageID pgtype.T
 }
 
 const listApprovedTemplates = `-- name: ListApprovedTemplates :many
-SELECT id, meta_template_name, category, language_code, body_text, variables, is_platform_shared_eligible, meta_approval_status, created_at, updated_at FROM whatsapp_templates
+SELECT id, meta_template_name, category, language_code, body_text, variables, is_platform_shared_eligible, meta_approval_status, created_at, updated_at, company_id, display_name, description, header_text, header_variable, footer_text, allowed_triggers, meta_template_id, rejection_reason, is_active FROM whatsapp_templates
 WHERE meta_approval_status = 'approved'
 ORDER BY category, meta_template_name
 `
@@ -192,6 +203,16 @@ func (q *Queries) ListApprovedTemplates(ctx context.Context) ([]WhatsappTemplate
 			&i.MetaApprovalStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.DisplayName,
+			&i.Description,
+			&i.HeaderText,
+			&i.HeaderVariable,
+			&i.FooterText,
+			&i.AllowedTriggers,
+			&i.MetaTemplateID,
+			&i.RejectionReason,
+			&i.IsActive,
 		); err != nil {
 			return nil, err
 		}
