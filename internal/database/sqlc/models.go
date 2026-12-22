@@ -183,6 +183,48 @@ func (ns NullCashTransferStatus) Value() (driver.Value, error) {
 	return string(ns.CashTransferStatus), nil
 }
 
+type GoalMetric string
+
+const (
+	GoalMetricRevenue    GoalMetric = "revenue"
+	GoalMetricSalesCount GoalMetric = "sales_count"
+)
+
+func (e *GoalMetric) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = GoalMetric(s)
+	case string:
+		*e = GoalMetric(s)
+	default:
+		return fmt.Errorf("unsupported scan type for GoalMetric: %T", src)
+	}
+	return nil
+}
+
+type NullGoalMetric struct {
+	GoalMetric GoalMetric `json:"goal_metric"`
+	Valid      bool       `json:"valid"` // Valid is true if GoalMetric is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullGoalMetric) Scan(value interface{}) error {
+	if value == nil {
+		ns.GoalMetric, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.GoalMetric.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullGoalMetric) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.GoalMetric), nil
+}
+
 type PurchaseOrderStatus string
 
 const (
@@ -829,6 +871,21 @@ type FiscalInvoiceEvent struct {
 	EventType       interface{}        `json:"event_type"`
 	Payload         []byte             `json:"payload"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
+type Goal struct {
+	ID          pgtype.UUID        `json:"id"`
+	CompanyID   pgtype.UUID        `json:"company_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	Metric      GoalMetric         `json:"metric"`
+	PeriodStart pgtype.Date        `json:"period_start"`
+	PeriodEnd   pgtype.Date        `json:"period_end"`
+	TargetValue pgtype.Numeric     `json:"target_value"`
+	Notes       pgtype.Text        `json:"notes"`
+	CreatedBy   pgtype.UUID        `json:"created_by"`
+	UpdatedBy   pgtype.UUID        `json:"updated_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
 type InvoiceHistory struct {

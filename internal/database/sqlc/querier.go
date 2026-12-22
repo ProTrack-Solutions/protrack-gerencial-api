@@ -92,6 +92,9 @@ type Querier interface {
 	// valor dos itens devolvidos; o resto (diferença) na forma informada.
 	CreateExchangeSale(ctx context.Context, arg CreateExchangeSaleParams) (pgtype.UUID, error)
 	CreateExchangeSaleItem(ctx context.Context, arg CreateExchangeSaleItemParams) (pgtype.UUID, error)
+	// Metas de vendas (empresa e por vendedor). O realizado é calculado em
+	// GetGoalSalesTotalsByUser a partir das vendas; nada de progresso é gravado.
+	CreateGoal(ctx context.Context, arg CreateGoalParams) (pgtype.UUID, error)
 	// Variação nova com a entrada inicial de estoque na mesma instrução
 	CreateGridProduct(ctx context.Context, arg CreateGridProductParams) (pgtype.UUID, error)
 	CreateInvoiceHistory(ctx context.Context, arg CreateInvoiceHistoryParams) error
@@ -145,6 +148,7 @@ type Querier interface {
 	DeleteCompanySetting(ctx context.Context, arg DeleteCompanySettingParams) error
 	DeleteCustomer(ctx context.Context, arg DeleteCustomerParams) error
 	DeleteDepartment(ctx context.Context, arg DeleteDepartmentParams) error
+	DeleteGoal(ctx context.Context, arg DeleteGoalParams) (int64, error)
 	DeleteItemsBySale(ctx context.Context, saleID pgtype.UUID) error
 	DeleteLabelTemplate(ctx context.Context, companyID pgtype.UUID) error
 	DeletePlanFeature(ctx context.Context, id pgtype.UUID) error
@@ -226,6 +230,16 @@ type Querier interface {
 	GetFirstSaleDate(ctx context.Context, arg GetFirstSaleDateParams) (pgtype.Date, error)
 	GetGeneralTotalStockValue(ctx context.Context, companyID pgtype.UUID) (float64, error)
 	GetGlobalTotalStockQuantity(ctx context.Context, companyID pgtype.UUID) (int32, error)
+	GetGoal(ctx context.Context, arg GetGoalParams) (GetGoalRow, error)
+	GetGoalCompanyTimezone(ctx context.Context, companyID pgtype.UUID) (string, error)
+	// Usuário ativo (não excluído) da empresa, para validar o dono da meta
+	GetGoalCompanyUser(ctx context.Context, arg GetGoalCompanyUserParams) (GetGoalCompanyUserRow, error)
+	// Realizado por vendedor (sales.created_by) em [start_date, end_date) no fuso
+	// da empresa. Vendas canceladas (deleted_at ou status 'canceled') não contam.
+	// Devoluções entram pela data da devolução e saem do faturamento do vendedor
+	// da venda original. A venda gerada numa troca entra no faturamento (o valor
+	// devolvido já foi descontado), mas não conta como venda nova na quantidade.
+	GetGoalSalesTotalsByUser(ctx context.Context, arg GetGoalSalesTotalsByUserParams) ([]GetGoalSalesTotalsByUserRow, error)
 	GetInventoryReport(ctx context.Context, arg GetInventoryReportParams) ([]GetInventoryReportRow, error)
 	GetInvoiceById(ctx context.Context, id pgtype.UUID) (InvoiceHistory, error)
 	GetInvoiceByMpPaymentId(ctx context.Context, externalPaymentID string) (InvoiceHistory, error)
@@ -345,6 +359,11 @@ type Querier interface {
 	ListExchangeSaleItems(ctx context.Context, saleID pgtype.UUID) ([]ListExchangeSaleItemsRow, error)
 	ListFeaturesActiveByPlanID(ctx context.Context, planID pgtype.UUID) ([]PlanFeature, error)
 	ListFeaturesByPlanID(ctx context.Context, planID pgtype.UUID) ([]PlanFeature, error)
+	// Usuários da empresa que aparecem no acompanhamento de metas
+	ListGoalCompanyUsers(ctx context.Context, companyID pgtype.UUID) ([]ListGoalCompanyUsersRow, error)
+	// Metas que começam em [start_date, end_date). Filtros opcionais: escopo
+	// ('company' ou 'user') e usuário.
+	ListGoals(ctx context.Context, arg ListGoalsParams) ([]ListGoalsRow, error)
 	// Todas as variações de um modelo, na ordem em que foram cadastradas
 	ListGridVariations(ctx context.Context, arg ListGridVariationsParams) ([]ListGridVariationsRow, error)
 	ListInvoicesByCompany(ctx context.Context, arg ListInvoicesByCompanyParams) ([]InvoiceHistory, error)
@@ -596,6 +615,7 @@ type Querier interface {
 	UpdateCustomer(ctx context.Context, arg UpdateCustomerParams) error
 	UpdateCustomerBalance(ctx context.Context, arg UpdateCustomerBalanceParams) error
 	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) (Department, error)
+	UpdateGoal(ctx context.Context, arg UpdateGoalParams) (int64, error)
 	// Edição do modelo: nome, categoria e descrição valem para todas as variações; preços por variação
 	UpdateGridVariation(ctx context.Context, arg UpdateGridVariationParams) error
 	UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) error
