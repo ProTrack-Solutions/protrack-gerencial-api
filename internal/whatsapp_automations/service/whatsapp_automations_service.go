@@ -257,6 +257,9 @@ func (s *Service) UpdatePlatformTemplate(ctx context.Context, id uuid.UUID, req 
 	if err := domain.ValidateTriggers(req.AllowedTriggers, tpl.AllVariables()); err != nil {
 		return domain.TemplateResponse{}, err
 	}
+	if err := domain.ValidateBillingLayout(req.AllowedTriggers, tpl.HeaderVariable, tpl.Variables); err != nil {
+		return domain.TemplateResponse{}, err
+	}
 
 	display := strings.TrimSpace(req.DisplayName)
 	if display == "" {
@@ -400,8 +403,9 @@ func (s *Service) ListTriggerOptions(ctx context.Context, companyID uuid.UUID) (
 		byTrigger[ar.Trigger] = ar
 	}
 
-	out := make([]domain.TriggerOption, 0, len(domain.Triggers))
-	for _, tr := range domain.Triggers {
+	// Só os gatilhos de automação: cobrança e lembrete ficam na aba WhatsApp.
+	out := make([]domain.TriggerOption, 0, len(domain.SupportedTriggers))
+	for _, tr := range domain.SupportedTriggers {
 		opt := domain.TriggerOption{
 			Trigger:   tr,
 			Label:     tr.Label(),

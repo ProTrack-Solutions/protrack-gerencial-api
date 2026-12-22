@@ -71,7 +71,7 @@ var validationErrors = []error{
 	domain.ErrHeaderVariable, domain.ErrUnknownVariable, domain.ErrTriggersRequired,
 	domain.ErrUnknownTrigger, domain.ErrVariableNotInTrigger, domain.ErrInvalidSendHour,
 	domain.ErrInvalidDaysOffset, domain.ErrCustomTextRequired, domain.ErrCustomTextTooLong,
-	domain.ErrTriggerNotSupported, service.ErrInvalidTrigger,
+	domain.ErrTriggerNotSupported, domain.ErrBillingLayout, service.ErrInvalidTrigger,
 }
 
 func statusFor(err error) int {
