@@ -51,6 +51,8 @@ type Querier interface {
 	CountActiveProducts(ctx context.Context, companyID pgtype.UUID) (int32, error)
 	CountAnnoucementsByCompany(ctx context.Context, companyID pgtype.UUID) (int64, error)
 	CountBillsPayableByCompany(ctx context.Context, companyID pgtype.UUID) (int64, error)
+	// Preview: aniversariantes do mês aptos a receber (com WhatsApp e opt-in) e total.
+	CountBirthdayCustomersInMonth(ctx context.Context, arg CountBirthdayCustomersInMonthParams) (CountBirthdayCustomersInMonthRow, error)
 	CountCompanies(ctx context.Context) (int64, error)
 	CountCompanyProducts(ctx context.Context, companyID pgtype.UUID) (int32, error)
 	CountCustomers(ctx context.Context, companyID pgtype.UUID) (int64, error)
@@ -75,6 +77,8 @@ type Querier interface {
 	CountUserByCompanyId(ctx context.Context, companyID pgtype.UUID) (int64, error)
 	CreateAccountReceivable(ctx context.Context, arg CreateAccountReceivableParams) error
 	CreateAnnouncements(ctx context.Context, arg CreateAnnouncementsParams) error
+	// ON CONFLICT DO NOTHING: sem linha de volta = já enviado nesta ocorrência.
+	CreateAutomationDispatch(ctx context.Context, arg CreateAutomationDispatchParams) (WhatsappAutomationDispatch, error)
 	CreateBillCategories(ctx context.Context, arg CreateBillCategoriesParams) error
 	CreateBillPayable(ctx context.Context, arg CreateBillPayableParams) error
 	CreateCashRegister(ctx context.Context, arg CreateCashRegisterParams) (CashRegister, error)
@@ -92,6 +96,9 @@ type Querier interface {
 	// valor dos itens devolvidos; o resto (diferença) na forma informada.
 	CreateExchangeSale(ctx context.Context, arg CreateExchangeSaleParams) (pgtype.UUID, error)
 	CreateExchangeSaleItem(ctx context.Context, arg CreateExchangeSaleItemParams) (pgtype.UUID, error)
+	// Metas de vendas (empresa e por vendedor). O realizado é calculado em
+	// GetGoalSalesTotalsByUser a partir das vendas; nada de progresso é gravado.
+	CreateGoal(ctx context.Context, arg CreateGoalParams) (pgtype.UUID, error)
 	// Variação nova com a entrada inicial de estoque na mesma instrução
 	CreateGridProduct(ctx context.Context, arg CreateGridProductParams) (pgtype.UUID, error)
 	CreateInvoiceHistory(ctx context.Context, arg CreateInvoiceHistoryParams) error
@@ -101,6 +108,7 @@ type Querier interface {
 	CreatePlan(ctx context.Context, arg CreatePlanParams) (pgtype.UUID, error)
 	CreatePlanFeature(ctx context.Context, arg CreatePlanFeatureParams) error
 	CreatePlanInvite(ctx context.Context, arg CreatePlanInviteParams) (PlanInvite, error)
+	CreatePlatformTemplate(ctx context.Context, arg CreatePlatformTemplateParams) (WhatsappTemplate, error)
 	// Registra a entrada inicial em stock_movements na mesma instrução (produtos a granel não controlam estoque)
 	CreateProduct(ctx context.Context, arg CreateProductParams) (CreateProductRow, error)
 	CreateProductCategory(ctx context.Context, arg CreateProductCategoryParams) (ProductCategory, error)
@@ -145,6 +153,7 @@ type Querier interface {
 	DeleteCompanySetting(ctx context.Context, arg DeleteCompanySettingParams) error
 	DeleteCustomer(ctx context.Context, arg DeleteCustomerParams) error
 	DeleteDepartment(ctx context.Context, arg DeleteDepartmentParams) error
+	DeleteGoal(ctx context.Context, arg DeleteGoalParams) (int64, error)
 	DeleteItemsBySale(ctx context.Context, saleID pgtype.UUID) error
 	DeleteLabelTemplate(ctx context.Context, companyID pgtype.UUID) error
 	DeletePlanFeature(ctx context.Context, id pgtype.UUID) error
@@ -159,6 +168,7 @@ type Querier interface {
 	DepartmentHasModule(ctx context.Context, arg DepartmentHasModuleParams) (bool, error)
 	// Empresa nova (sem nenhum caixa) ganha o "Caixa principal"
 	EnsureDefaultCashRegister(ctx context.Context, companyID pgtype.UUID) error
+	FinishAutomationDispatch(ctx context.Context, arg FinishAutomationDispatchParams) error
 	GetBillCategoriesById(ctx context.Context, id pgtype.UUID) (BillCategory, error)
 	GetBillsById(ctx context.Context, arg GetBillsByIdParams) (BillsPayable, error)
 	GetBillsByStatus(ctx context.Context, arg GetBillsByStatusParams) ([]BillsPayable, error)
@@ -198,6 +208,7 @@ type Querier interface {
 	// cliente entregou. A parte paga com vale-troca/troca (credit_amount) não entra.
 	GetCashSessionSalesByMethod(ctx context.Context, sessionID pgtype.UUID) ([]GetCashSessionSalesByMethodRow, error)
 	GetCashTransferForUpdate(ctx context.Context, arg GetCashTransferForUpdateParams) (CashTransfer, error)
+	GetCompanyAutomation(ctx context.Context, arg GetCompanyAutomationParams) (WhatsappAutomation, error)
 	GetCompanyByDocument(ctx context.Context, document pgtype.Text) (Company, error)
 	GetCompanyByID(ctx context.Context, id pgtype.UUID) (Company, error)
 	// Busca o valor de uma config específica de uma empresa.
@@ -226,6 +237,16 @@ type Querier interface {
 	GetFirstSaleDate(ctx context.Context, arg GetFirstSaleDateParams) (pgtype.Date, error)
 	GetGeneralTotalStockValue(ctx context.Context, companyID pgtype.UUID) (float64, error)
 	GetGlobalTotalStockQuantity(ctx context.Context, companyID pgtype.UUID) (int32, error)
+	GetGoal(ctx context.Context, arg GetGoalParams) (GetGoalRow, error)
+	GetGoalCompanyTimezone(ctx context.Context, companyID pgtype.UUID) (string, error)
+	// Usuário ativo (não excluído) da empresa, para validar o dono da meta
+	GetGoalCompanyUser(ctx context.Context, arg GetGoalCompanyUserParams) (GetGoalCompanyUserRow, error)
+	// Realizado por vendedor (sales.created_by) em [start_date, end_date) no fuso
+	// da empresa. Vendas canceladas (deleted_at ou status 'canceled') não contam.
+	// Devoluções entram pela data da devolução e saem do faturamento do vendedor
+	// da venda original. A venda gerada numa troca entra no faturamento (o valor
+	// devolvido já foi descontado), mas não conta como venda nova na quantidade.
+	GetGoalSalesTotalsByUser(ctx context.Context, arg GetGoalSalesTotalsByUserParams) ([]GetGoalSalesTotalsByUserRow, error)
 	GetInventoryReport(ctx context.Context, arg GetInventoryReportParams) ([]GetInventoryReportRow, error)
 	GetInvoiceById(ctx context.Context, id pgtype.UUID) (InvoiceHistory, error)
 	GetInvoiceByMpPaymentId(ctx context.Context, externalPaymentID string) (InvoiceHistory, error)
@@ -252,6 +273,7 @@ type Querier interface {
 	GetPlanByID(ctx context.Context, id pgtype.UUID) (Plan, error)
 	GetPlanInviteByToken(ctx context.Context, token string) (PlanInvite, error)
 	GetPlatformAdminByEmail(ctx context.Context, email string) (PlatformAdmin, error)
+	GetPlatformTemplate(ctx context.Context, id pgtype.UUID) (WhatsappTemplate, error)
 	// Por empresa: o mesmo código de fábrica (EAN) pode existir em várias empresas
 	GetProductByBarcode(ctx context.Context, arg GetProductByBarcodeParams) (Product, error)
 	GetProductById(ctx context.Context, id pgtype.UUID) (Product, error)
@@ -290,6 +312,8 @@ type Querier interface {
 	GetSubscriptionById(ctx context.Context, id pgtype.UUID) (Subscription, error)
 	GetSubscriptionDetailsByCompanyID(ctx context.Context, companyID pgtype.UUID) (GetSubscriptionDetailsByCompanyIDRow, error)
 	GetSubscriptionPaymentMethodById(ctx context.Context, id pgtype.UUID) (SubscriptionPaymentMethod, error)
+	GetTemplateByID(ctx context.Context, id pgtype.UUID) (WhatsappTemplate, error)
+	GetTemplateByMetaID(ctx context.Context, metaTemplateID pgtype.Text) (WhatsappTemplate, error)
 	GetTop5BestSellingProducts(ctx context.Context, companyID pgtype.UUID) ([]GetTop5BestSellingProductsRow, error)
 	GetTotalAmountByStatus(ctx context.Context, arg GetTotalAmountByStatusParams) (float64, error)
 	GetTotalAmountIsPending(ctx context.Context, companyID pgtype.UUID) (pgtype.Numeric, error)
@@ -317,6 +341,9 @@ type Querier interface {
 	ListBillCategories(ctx context.Context, companyID pgtype.UUID) ([]BillCategory, error)
 	ListBillCategoriesActive(ctx context.Context, id pgtype.UUID) ([]BillCategory, error)
 	ListBillsPayable(ctx context.Context, arg ListBillsPayableParams) ([]ListBillsPayableRow, error)
+	// Aniversariantes do dia com WhatsApp e opt-in. Quem nasceu em 29/02 entra
+	// em 28/02 nos anos não bissextos (is_feb_28_non_leap = true).
+	ListBirthdayCustomers(ctx context.Context, arg ListBirthdayCustomersParams) ([]ListBirthdayCustomersRow, error)
 	// ---------------------------------------------------------------------------
 	// Caixas cadastrados
 	// ---------------------------------------------------------------------------
@@ -329,6 +356,7 @@ type Querier interface {
 	// só os turnos de que o operador participou: abriu, fechou ou vendeu/recebeu.
 	ListCashSessions(ctx context.Context, arg ListCashSessionsParams) ([]ListCashSessionsRow, error)
 	ListCompanies(ctx context.Context) ([]Company, error)
+	ListCompanyAutomations(ctx context.Context, companyID pgtype.UUID) ([]WhatsappAutomation, error)
 	// Lista todas as configs de uma empresa de uma vez — útil pra telas de
 	// "configurações" que mostram tudo junto, evitando N chamadas separadas.
 	ListCompanySettings(ctx context.Context, companyID pgtype.UUID) ([]CompanySetting, error)
@@ -342,9 +370,18 @@ type Querier interface {
 	ListCustomers(ctx context.Context, companyID pgtype.UUID) ([]Customer, error)
 	ListCustomersPaginate(ctx context.Context, arg ListCustomersPaginateParams) ([]ListCustomersPaginateRow, error)
 	ListDepartmentsByCompanyId(ctx context.Context, companyID pgtype.UUID) ([]ListDepartmentsByCompanyIdRow, error)
+	// Automações de aniversário ativas cuja hora de envio já chegou no fuso da
+	// empresa. Usa <= para recuperar execuções perdidas (servidor fora do ar na
+	// hora marcada); a trava de dispatches impede repetir. Devolve a data local.
+	ListDueBirthdayAutomations(ctx context.Context) ([]ListDueBirthdayAutomationsRow, error)
 	ListExchangeSaleItems(ctx context.Context, saleID pgtype.UUID) ([]ListExchangeSaleItemsRow, error)
 	ListFeaturesActiveByPlanID(ctx context.Context, planID pgtype.UUID) ([]PlanFeature, error)
 	ListFeaturesByPlanID(ctx context.Context, planID pgtype.UUID) ([]PlanFeature, error)
+	// Usuários da empresa que aparecem no acompanhamento de metas
+	ListGoalCompanyUsers(ctx context.Context, companyID pgtype.UUID) ([]ListGoalCompanyUsersRow, error)
+	// Metas que começam em [start_date, end_date). Filtros opcionais: escopo
+	// ('company' ou 'user') e usuário.
+	ListGoals(ctx context.Context, arg ListGoalsParams) ([]ListGoalsRow, error)
 	// Todas as variações de um modelo, na ordem em que foram cadastradas
 	ListGridVariations(ctx context.Context, arg ListGridVariationsParams) ([]ListGridVariationsRow, error)
 	ListInvoicesByCompany(ctx context.Context, arg ListInvoicesByCompanyParams) ([]InvoiceHistory, error)
@@ -374,6 +411,8 @@ type Querier interface {
 	// Listagem pública: planos privados (customizados) só são acessíveis por convite.
 	ListPlans(ctx context.Context) ([]Plan, error)
 	ListPlansByActiveStatus(ctx context.Context, active pgtype.Bool) ([]Plan, error)
+	// Catálogo de templates da ProTrack (company_id IS NULL), gerido pelo painel adm.
+	ListPlatformTemplates(ctx context.Context) ([]WhatsappTemplate, error)
 	ListProductCategoryByCompanyId(ctx context.Context, companyID pgtype.UUID) ([]ProductCategory, error)
 	ListProductsByCategoryAndDate(ctx context.Context, arg ListProductsByCategoryAndDateParams) ([]ListProductsByCategoryAndDateRow, error)
 	ListProductsByCategoryId(ctx context.Context, arg ListProductsByCategoryIdParams) ([]Product, error)
@@ -417,6 +456,9 @@ type Querier interface {
 	ListSubscriptionsDueOn(ctx context.Context, arg ListSubscriptionsDueOnParams) ([]Subscription, error)
 	// Avisos vigentes agora, do mais importante (manutenção) ao menos importante (sucesso)
 	ListTopAnnouncementsOfDay(ctx context.Context, companyID pgtype.UUID) ([]ListTopAnnouncementsOfDayRow, error)
+	// Templates aprovados e ativos que a empresa pode escolher numa automação:
+	// o catálogo da ProTrack e, se tiver, os templates próprios dela.
+	ListUsableTemplatesForCompany(ctx context.Context, companyID pgtype.UUID) ([]WhatsappTemplate, error)
 	ListUsers(ctx context.Context) ([]User, error)
 	ListUsersByCompany(ctx context.Context, companyID pgtype.UUID) ([]User, error)
 	ListVendors(ctx context.Context, companyID pgtype.UUID) ([]Vendor, error)
@@ -573,10 +615,14 @@ type Querier interface {
 	SearchPurchaseProducts(ctx context.Context, arg SearchPurchaseProductsParams) ([]SearchPurchaseProductsRow, error)
 	// Vendas que ainda podem ter itens devolvidos (não canceladas e com saldo de itens)
 	SearchSalesForReturn(ctx context.Context, arg SearchSalesForReturnParams) ([]SearchSalesForReturnRow, error)
+	SetCompanyAutomationActive(ctx context.Context, arg SetCompanyAutomationActiveParams) (WhatsappAutomation, error)
 	SetCompanyStatus(ctx context.Context, arg SetCompanyStatusParams) (int64, error)
 	// Inativar mantém o histórico; reativar volta o cliente para as listas
 	SetCustomerActive(ctx context.Context, arg SetCustomerActiveParams) (int64, error)
+	// Registra o consentimento (ou a retirada) para mensagens de marketing.
+	SetCustomerWhatsappOptIn(ctx context.Context, arg SetCustomerWhatsappOptInParams) (SetCustomerWhatsappOptInRow, error)
 	SetDefaultSubscriptionPaymentMethod(ctx context.Context, arg SetDefaultSubscriptionPaymentMethodParams) error
+	SetPlatformTemplateActive(ctx context.Context, arg SetPlatformTemplateActiveParams) (WhatsappTemplate, error)
 	SetProductCategoryStatus(ctx context.Context, arg SetProductCategoryStatusParams) (int64, error)
 	SetSaleStatusForReturn(ctx context.Context, arg SetSaleStatusForReturnParams) error
 	SetStatusDepartment(ctx context.Context, arg SetStatusDepartmentParams) (int64, error)
@@ -596,6 +642,7 @@ type Querier interface {
 	UpdateCustomer(ctx context.Context, arg UpdateCustomerParams) error
 	UpdateCustomerBalance(ctx context.Context, arg UpdateCustomerBalanceParams) error
 	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) (Department, error)
+	UpdateGoal(ctx context.Context, arg UpdateGoalParams) (int64, error)
 	// Edição do modelo: nome, categoria e descrição valem para todas as variações; preços por variação
 	UpdateGridVariation(ctx context.Context, arg UpdateGridVariationParams) error
 	UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) error
@@ -605,6 +652,8 @@ type Querier interface {
 	UpdateOwnProfile(ctx context.Context, arg UpdateOwnProfileParams) error
 	UpdatePasswordHash(ctx context.Context, arg UpdatePasswordHashParams) error
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) error
+	// Só metadados internos: o conteúdo aprovado pela Meta não muda por aqui.
+	UpdatePlatformTemplateInfo(ctx context.Context, arg UpdatePlatformTemplateInfoParams) (WhatsappTemplate, error)
 	// A quantidade não é editada aqui: entradas e ajustes de estoque passam pelo AdjustStock, que registra a movimentação
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error)
 	UpdateProductCategory(ctx context.Context, arg UpdateProductCategoryParams) (ProductCategory, error)
@@ -619,12 +668,15 @@ type Querier interface {
 	UpdateSubscriptionPaymentMethod(ctx context.Context, arg UpdateSubscriptionPaymentMethodParams) error
 	UpdateSubscriptionPlan(ctx context.Context, arg UpdateSubscriptionPlanParams) error
 	UpdateSubscriptionStatus(ctx context.Context, arg UpdateSubscriptionStatusParams) error
+	// Status vindo da Meta (sincronização manual ou webhook).
+	UpdateTemplateMetaStatus(ctx context.Context, arg UpdateTemplateMetaStatusParams) (WhatsappTemplate, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error)
 	UpdateUserCompanyAndRole(ctx context.Context, arg UpdateUserCompanyAndRoleParams) error
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) error
 	UpdateVendors(ctx context.Context, arg UpdateVendorsParams) error
 	// Chamado pelo handler de webhook quando chega um status novo (sent/delivered/failed).
 	UpdateWhatsAppMessageStatus(ctx context.Context, arg UpdateWhatsAppMessageStatusParams) (WhatsappMessage, error)
+	UpsertCompanyAutomation(ctx context.Context, arg UpsertCompanyAutomationParams) (WhatsappAutomation, error)
 	// Cria a config se não existir, ou atualiza o valor se já existir
 	// (aproveita o UNIQUE (company_id, key) da tabela).
 	UpsertCompanySetting(ctx context.Context, arg UpsertCompanySettingParams) (CompanySetting, error)

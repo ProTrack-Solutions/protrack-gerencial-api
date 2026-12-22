@@ -701,7 +701,7 @@ func TestListApprovedTemplates_Success(t *testing.T) {
 				Category:                 db.WhatsappMessageCategoryUtility,
 				LanguageCode:             "pt_BR",
 				BodyText:                 "Olá {{1}}",
-				Variables:                []byte(`["1"]`),
+				Variables: `["1"]`,
 				IsPlatformSharedEligible: true,
 				MetaApprovalStatus:       "approved",
 			},
@@ -772,7 +772,7 @@ func TestListApprovedTemplates_InvalidVariablesJSON(t *testing.T) {
 	d.repo.EXPECT().
 		ListApprovedTemplates(gomock.Any()).
 		Return([]db.WhatsappTemplate{
-			{MetaTemplateName: "quebrado", Variables: []byte(`nao-e-json`)},
+			{MetaTemplateName: "quebrado", Variables: `nao-e-json`},
 		}, nil)
 
 	_, err := svc.ListApprovedTemplates(context.Background())

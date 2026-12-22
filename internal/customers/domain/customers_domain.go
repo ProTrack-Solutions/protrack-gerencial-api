@@ -129,6 +129,7 @@ type CustomerResponse struct {
 	AddressZipcode      string       `json:"address_zipcode"`
 	AddressCountry      string       `json:"address_country"`
 	BalanceDue          float64      `json:"balance_due"`
+	WhatsappOptIn       bool         `json:"whatsapp_marketing_opt_in"` // consentimento para marketing no WhatsApp
 	CreatedBy           uuid.UUID    `json:"created_by"`
 	UpdatedBy           uuid.UUID    `json:"updated_by"`
 	DeletedBy           uuid.UUID    `json:"deleted_by"`

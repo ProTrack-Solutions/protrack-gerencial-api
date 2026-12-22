@@ -26,6 +26,7 @@ RETURNING *;
 SELECT * FROM whatsapp_templates
 WHERE meta_template_name = $1
   AND language_code = $2
+  AND company_id IS NULL
   AND is_platform_shared_eligible = true
   AND meta_approval_status = 'approved';
 

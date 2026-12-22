@@ -54,6 +54,9 @@ import (
 	departmentsHandler "github.com/ProTrack-Solutions/protrack-api/internal/departments/handler"
 	departmentsRepository "github.com/ProTrack-Solutions/protrack-api/internal/departments/repository"
 	departmentsService "github.com/ProTrack-Solutions/protrack-api/internal/departments/service"
+	goalsHandler "github.com/ProTrack-Solutions/protrack-api/internal/goals/handler"
+	goalsRepository "github.com/ProTrack-Solutions/protrack-api/internal/goals/repository"
+	goalsService "github.com/ProTrack-Solutions/protrack-api/internal/goals/service"
 	invoiceHistoryHandler "github.com/ProTrack-Solutions/protrack-api/internal/invoice_history/handler"
 	invoiceHistoryRepository "github.com/ProTrack-Solutions/protrack-api/internal/invoice_history/repository"
 	invoiceHistoryService "github.com/ProTrack-Solutions/protrack-api/internal/invoice_history/service"
@@ -140,6 +143,9 @@ import (
 	vendorsHandler "github.com/ProTrack-Solutions/protrack-api/internal/vendors/handler"
 	vendorsRepository "github.com/ProTrack-Solutions/protrack-api/internal/vendors/repository"
 	vendorsService "github.com/ProTrack-Solutions/protrack-api/internal/vendors/service"
+	whatsAppAutomationsClient "github.com/ProTrack-Solutions/protrack-api/internal/whatsapp_automations/client"
+	whatsAppAutomationsHandler "github.com/ProTrack-Solutions/protrack-api/internal/whatsapp_automations/handler"
+	whatsAppAutomationsService "github.com/ProTrack-Solutions/protrack-api/internal/whatsapp_automations/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/worker"
 	workerHandler "github.com/ProTrack-Solutions/protrack-api/internal/worker/handler"
 	"github.com/gin-contrib/cors"
@@ -340,6 +346,16 @@ func main() {
 	accountsReceivableService := accountsReceivableService.NewService(accountsReceivableRepository, db.Pool)
 	metaWhatsappService := metaWhatsappService.NewService(metaWhatsappRepo, metaClient, subscriptionsService, plansService, billing, companiesService, cfg)
 	whatsAppEligibility := eligibility.NewChecker(subscriptionsService, plansService, metaWhatsappService, companySettingsService)
+	whatsAppAutomationsService := whatsAppAutomationsService.NewService(
+		dbsqlc.New(db.Pool),
+		whatsAppAutomationsClient.NewClient(metagraphClient),
+		metaWhatsappService,
+		whatsAppEligibility,
+		worker.AMQPPublisher{Channel: ch},
+		cfg.MetaWabaID,
+		cfg.MetaAccessToken,
+	)
+	metaWhatsappService.SetTemplateEventHandler(whatsAppAutomationsService)
 	receivableRemindersService := receivableRemindersService.NewService(receivableRemindersRepository.NewRepository(db.Pool), db.Pool, metaWhatsappService, companySettingsService, whatsAppEligibility)
 	subscriptionManagementService := subscriptionManagementService.NewService(cfg, subscriptionsService, subscriptionPaymentMethodsService, discordLogger, subscriptionManagementRepository, metaWhatsappService, plansService)
 	salesService := salesService.NewService(
@@ -369,6 +385,7 @@ func main() {
 	customerProfileService := customerProfileService.NewService(customerProfileRepository.NewRepository(db.Pool))
 	annountmentsService := annountmentsService.NewService(annountmentsRepository, db.Pool)
 	labelService := labelService.NewService(productsService, companiesService, labelRepository.NewRepository(db.Pool))
+	goalsService := goalsService.NewService(goalsRepository.NewRepository(db.Pool))
 	modulesService := modulesService.NewService(modulesRepo)
 
 	companySettingsHandler := companySettingsHandler.NewHandler(companySettingsService, jwtManager, blacklist)
@@ -417,6 +434,7 @@ func main() {
 	stripeHandler := stripeHandler.NewHandler(stripeService, cfg)
 	subscriptionManagementHandler := subscriptionManagementHandler.NewHandler(subscriptionManagementService, jwtManager, blacklist)
 	labelHandler := labelHandler.NewHandler(labelService, jwtManager, blacklist, departmentModulesService)
+	goalsHandler := goalsHandler.NewHandler(goalsService, jwtManager, blacklist)
 	metaWhatsappHandler := metaWhatsappHandler.NewHandler(metaWhatsappService, cfg, discordLogger, jwtManager, blacklist, departmentModulesService)
 	modulesHandler := modulesHandler.NewHandler(modulesService, jwtManager, blacklist)
 	departmentModulesHandler := departmentModulesHandler.NewHandler(departmentModulesService, jwtManager, blacklist)
@@ -428,6 +446,7 @@ func main() {
 	workerRunner.Register(worker.JobBillsPayableOverdue, worker.BillsPayableOverdueJob(billsPayableService, discordLogger))
 	workerRunner.Register(worker.JobLowStock, worker.LowStockJob(productsService, ch, discordLogger))
 	workerRunner.Register(worker.JobPrivacyAnonymize, worker.PrivacyAnonymizeJob(privacySvc, discordLogger))
+	workerRunner.Register(worker.JobWhatsAppAutomations, worker.WhatsAppAutomationsJob(whatsAppAutomationsService, discordLogger))
 	workerHandler := workerHandler.NewHandler(workerRunner, jwtManager, blacklist, discordLogger)
 
 	api := r.Group("/api/v1")
@@ -474,7 +493,9 @@ func main() {
 	stripeHandler.RegisterRoutes(api)
 	subscriptionManagementHandler.RegisterRoutes(api)
 	labelHandler.RegisterRoutes(api)
+	goalsHandler.RegisterRoutes(api)
 	metaWhatsappHandler.RegisterRoutes(api)
+	whatsAppAutomationsHandler.NewHandler(whatsAppAutomationsService, jwtManager, blacklist, departmentModulesService).RegisterRoutes(api)
 	companySettingsHandler.RegisterRoute(api)
 	modulesHandler.RegisterRoutes(api)
 	departmentModulesHandler.RegisterRoute(api)
@@ -488,8 +509,9 @@ func main() {
 	worker.StartBillPayableOverdueMonitor(workerRunner, discordLogger)
 	worker.StartLowStockMonitor(workerRunner, discordLogger)
 	worker.StartPrivacyAnonymizeMonitor(workerRunner, discordLogger)
+	worker.StartWhatsAppAutomationsMonitor(workerRunner, discordLogger)
 	worker.StartWhatsAppUsageSyncWorker(subscriptionsService, metaWhatsappService, plansService, discordLogger)
-	consumers.StartWhatsAppConsumer(ch, metaWhatsappService)
+	consumers.StartWhatsAppConsumer(ch, metaWhatsappService, whatsAppAutomationsService)
 	consumers.StartAnnouncementsConsumer(ch, annountmentsService)
 	consumers.StartEmailCOnsumer(ch, emailSender)
 
