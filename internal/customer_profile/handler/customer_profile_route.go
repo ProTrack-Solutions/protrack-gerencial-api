@@ -15,6 +15,7 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 		customers.GET("/overview", h.Overview)
 		customers.GET("/browse", h.Browse)
 		customers.GET("/:id/profile", h.Profile)
+		customers.GET("/:id/payments", h.Payments)
 		customers.POST("/:id/deactivate", h.Deactivate)
 		customers.POST("/:id/reactivate", h.Reactivate)
 	}

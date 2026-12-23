@@ -307,6 +307,59 @@ func (s *Service) Profile(ctx context.Context, companyId, customerId uuid.UUID) 
 	return out, nil
 }
 
+// Payments lista o que o cliente já pagou: vendas à vista, entradas e recebimentos de crediário
+func (s *Service) Payments(ctx context.Context, companyId, customerId uuid.UUID, params domain.PaymentsParams) (domain.PaymentsResponse, error) {
+	page, perPage := params.Page, params.PerPage
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 {
+		perPage = 20
+	}
+	company := pgconv.ParseUUIDToPgType(companyId)
+	customer := pgconv.ParseUUIDToPgType(customerId)
+
+	summary, err := s.repo.GetCustomerPaymentsSummary(ctx, db.GetCustomerPaymentsSummaryParams{CustomerID: customer, CompanyID: company})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.PaymentsResponse{}, domain.ErrCustomerNotFound
+	}
+	if err != nil {
+		return domain.PaymentsResponse{}, err
+	}
+
+	rows, err := s.repo.ListCustomerPayments(ctx, db.ListCustomerPaymentsParams{
+		CustomerID: customer,
+		CompanyID:  company,
+		RowLimit:   perPage,
+		RowOffset:  (page - 1) * perPage,
+	})
+	if err != nil {
+		return domain.PaymentsResponse{}, err
+	}
+
+	out := domain.PaymentsResponse{
+		Data:          make([]domain.Payment, 0, len(rows)),
+		Page:          page,
+		PerPage:       perPage,
+		Total:         summary.PaymentsCount,
+		TotalPaid:     round2(summary.TotalPaid),
+		LastPaymentAt: timePtr(summary.LastPaymentAt),
+	}
+	for _, r := range rows {
+		out.Data = append(out.Data, domain.Payment{
+			ID:                pgconv.PgUUIDToUUID(r.ID),
+			Kind:              r.Kind,
+			PaidAt:            pgconv.PgTimestamptzToTime(r.PaidAt),
+			Amount:            round2(r.Amount),
+			PaymentMethod:     r.PaymentMethod,
+			PaymentMethodName: r.PaymentMethodName,
+			UserName:          r.UserName,
+			Notes:             r.Notes,
+		})
+	}
+	return out, nil
+}
+
 // SetActive inativa (mantendo o histórico) ou reativa o cliente
 func (s *Service) SetActive(ctx context.Context, companyId, userId, customerId uuid.UUID, active bool) (domain.Profile, error) {
 	affected, err := s.repo.SetCustomerActive(ctx, db.SetCustomerActiveParams{

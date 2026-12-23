@@ -135,3 +135,33 @@ type Profile struct {
 	RecentSales      []RecentSale     `json:"recent_sales"`
 	CreditMovements  []CreditMovement `json:"credit_movements"`
 }
+
+type PaymentsParams struct {
+	Page    int32 `form:"page" binding:"omitempty,gte=1"`
+	PerPage int32 `form:"per_page" binding:"omitempty,gte=1,lte=100"`
+}
+
+type Payment struct {
+	ID uuid.UUID `json:"id"`
+	// sale: venda paga na hora; down_payment: entrada de venda a prazo;
+	// installment: recebimento de crediário
+	Kind   string    `json:"kind"`
+	PaidAt time.Time `json:"paid_at"`
+	Amount float64   `json:"amount"`
+	// Vazio na entrada, que não registra a forma de pagamento
+	PaymentMethod string `json:"payment_method"`
+	// Nome cadastrado pela empresa, só nos recebimentos de crediário
+	PaymentMethodName string `json:"payment_method_name"`
+	UserName          string `json:"user_name"`
+	Notes             string `json:"notes"`
+}
+
+type PaymentsResponse struct {
+	Data    []Payment `json:"data"`
+	Page    int32     `json:"page"`
+	PerPage int32     `json:"per_page"`
+	Total   int64     `json:"total"`
+	// Somas do histórico inteiro, não só da página
+	TotalPaid     float64    `json:"total_paid"`
+	LastPaymentAt *time.Time `json:"last_payment_at"`
+}
