@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -51,10 +52,23 @@ func TestCreatePlatformTemplateRequest_Validate(t *testing.T) {
 		{name: "sem finalidade", mutate: func(r *CreatePlatformTemplateRequest) { r.AllowedTriggers = nil }, wantErr: ErrTriggersRequired},
 		{name: "finalidade desconhecida", mutate: func(r *CreatePlatformTemplateRequest) { r.AllowedTriggers = []Trigger{"natal"} }, wantErr: ErrUnknownTrigger},
 		{name: "valor no aniversário", mutate: func(r *CreatePlatformTemplateRequest) { r.Variables[1] = VarAmount }, wantErr: ErrVariableNotInTrigger},
-		{name: "valor na cobrança", mutate: func(r *CreatePlatformTemplateRequest) {
+		{name: "cobrança fora do formato do envio atual", mutate: func(r *CreatePlatformTemplateRequest) {
 			r.Variables[1] = VarAmount
 			r.AllowedTriggers = []Trigger{TriggerSaleOverdue}
+		}, wantErr: ErrBillingLayout},
+		{name: "cobrança e lembrete no formato do envio atual", mutate: func(r *CreatePlatformTemplateRequest) {
+			r.Category = "utility"
+			r.BodyText = "Olá {{1}}, a parcela da compra de {{2}} no valor de R$ {{3}} venceu em {{4}}. Dúvidas: {{5}}."
+			r.Variables = slices.Clone(BillingBodyLayout)
+			r.AllowedTriggers = []Trigger{TriggerSaleOverdue, TriggerDueReminder}
 		}},
+		{name: "cobrança com cabeçalho sem nome da empresa", mutate: func(r *CreatePlatformTemplateRequest) {
+			r.HeaderText = ptr("Aviso de cobrança")
+			r.HeaderVariable = nil
+			r.BodyText = "Olá {{1}}, a parcela da compra de {{2}} no valor de R$ {{3}} venceu em {{4}}. Dúvidas: {{5}}."
+			r.Variables = slices.Clone(BillingBodyLayout)
+			r.AllowedTriggers = []Trigger{TriggerDueReminder}
+		}, wantErr: ErrBillingLayout},
 	}
 
 	for _, tt := range tests {

@@ -31,8 +31,14 @@ WHERE meta_template_name = $1
   AND meta_approval_status = 'approved';
 
 -- name: ListApprovedTemplates :many
+-- Templates que a empresa pode escolher para cobrança e lembrete (Configurações >
+-- WhatsApp): só do catálogo da ProTrack, ativos e com finalidade de cobrança ou
+-- lembrete. Sem finalidade ({}) são os templates anteriores ao catálogo.
 SELECT * FROM whatsapp_templates
 WHERE meta_approval_status = 'approved'
+  AND company_id IS NULL
+  AND is_active = true
+  AND (allowed_triggers = '{}' OR allowed_triggers && ARRAY['sale_overdue', 'due_reminder']::TEXT[])
 ORDER BY category, meta_template_name;
 
 -- name: CreateWhatsAppMessage :one

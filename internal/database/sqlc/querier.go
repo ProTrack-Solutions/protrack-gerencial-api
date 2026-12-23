@@ -337,6 +337,9 @@ type Querier interface {
 	ListAccountsReceivables(ctx context.Context, arg ListAccountsReceivablesParams) ([]ListAccountsReceivablesRow, error)
 	ListActiveCashRegisterIds(ctx context.Context, companyID pgtype.UUID) ([]pgtype.UUID, error)
 	ListAnnoucements(ctx context.Context, arg ListAnnoucementsParams) ([]ListAnnoucementsRow, error)
+	// Templates que a empresa pode escolher para cobrança e lembrete (Configurações >
+	// WhatsApp): só do catálogo da ProTrack, ativos e com finalidade de cobrança ou
+	// lembrete. Sem finalidade ({}) são os templates anteriores ao catálogo.
 	ListApprovedTemplates(ctx context.Context) ([]WhatsappTemplate, error)
 	ListBillCategories(ctx context.Context, companyID pgtype.UUID) ([]BillCategory, error)
 	ListBillCategoriesActive(ctx context.Context, id pgtype.UUID) ([]BillCategory, error)
