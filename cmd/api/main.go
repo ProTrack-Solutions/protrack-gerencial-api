@@ -109,6 +109,10 @@ import (
 	purchasesHandler "github.com/ProTrack-Solutions/protrack-api/internal/purchases/handler"
 	purchasesRepository "github.com/ProTrack-Solutions/protrack-api/internal/purchases/repository"
 	purchasesService "github.com/ProTrack-Solutions/protrack-api/internal/purchases/service"
+	pushNotificationsClient "github.com/ProTrack-Solutions/protrack-api/internal/push_notifications/client"
+	pushNotificationsHandler "github.com/ProTrack-Solutions/protrack-api/internal/push_notifications/handler"
+	pushNotificationsRepository "github.com/ProTrack-Solutions/protrack-api/internal/push_notifications/repository"
+	pushNotificationsService "github.com/ProTrack-Solutions/protrack-api/internal/push_notifications/service"
 	"github.com/ProTrack-Solutions/protrack-api/internal/rabbitmq"
 	receivableRemindersHandler "github.com/ProTrack-Solutions/protrack-api/internal/receivable_reminders/handler"
 	receivableRemindersRepository "github.com/ProTrack-Solutions/protrack-api/internal/receivable_reminders/repository"
@@ -387,6 +391,11 @@ func main() {
 	labelService := labelService.NewService(productsService, companiesService, labelRepository.NewRepository(db.Pool))
 	goalsService := goalsService.NewService(goalsRepository.NewRepository(db.Pool))
 	modulesService := modulesService.NewService(modulesRepo)
+	pushNotificationsSvc := pushNotificationsService.NewService(
+		pushNotificationsRepository.NewRepository(db.Pool),
+		blacklist,
+		pushNotificationsClient.NewClient(cfg.ExpoAccessToken),
+	)
 
 	companySettingsHandler := companySettingsHandler.NewHandler(companySettingsService, jwtManager, blacklist)
 	subscriptionsHandler := subscriptionsHandler.NewHandler(subscriptionsService, jwtManager, blacklist)
@@ -500,6 +509,7 @@ func main() {
 	modulesHandler.RegisterRoutes(api)
 	departmentModulesHandler.RegisterRoute(api)
 	workerHandler.RegisterRoutes(api)
+	pushNotificationsHandler.NewHandler(pushNotificationsSvc, jwtManager, blacklist).RegisterRoutes(api)
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -511,6 +521,7 @@ func main() {
 	worker.StartPrivacyAnonymizeMonitor(workerRunner, discordLogger)
 	worker.StartWhatsAppAutomationsMonitor(workerRunner, discordLogger)
 	worker.StartWhatsAppUsageSyncWorker(subscriptionsService, metaWhatsappService, plansService, discordLogger)
+	worker.StartPushNotificationsMonitor(pushNotificationsSvc)
 	consumers.StartWhatsAppConsumer(ch, metaWhatsappService, whatsAppAutomationsService)
 	consumers.StartAnnouncementsConsumer(ch, annountmentsService)
 	consumers.StartEmailCOnsumer(ch, emailSender)
