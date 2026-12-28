@@ -272,6 +272,55 @@ func (q *Queries) CustomerOverview(ctx context.Context, arg CustomerOverviewPara
 	return i, err
 }
 
+const getCustomerPaymentsSummary = `-- name: GetCustomerPaymentsSummary :one
+WITH payments AS (
+    SELECT s.created_at AS paid_at,
+        CASE
+            WHEN s.payment_method = 'installments' THEN s.down_payment
+            ELSE s.total_amount - s.credit_amount
+        END AS amount
+    FROM sales s
+    WHERE s.customer_id = $1
+        AND s.company_id = $2
+        AND s.deleted_at IS NULL
+        AND s.status <> 'canceled'
+    UNION ALL
+    SELECT ph.payment_date,
+        ph.amount_paid
+    FROM payment_history ph
+    WHERE ph.customer_id = $1
+        AND ph.company_id = $2
+)
+SELECT COUNT(p.amount) AS payments_count,
+    COALESCE(SUM(p.amount), 0)::float8 AS total_paid,
+    MAX(p.paid_at)::timestamptz AS last_payment_at
+FROM customers c
+    LEFT JOIN payments p ON p.amount > 0
+WHERE c.id = $1
+    AND c.company_id = $2
+GROUP BY c.id
+`
+
+type GetCustomerPaymentsSummaryParams struct {
+	CustomerID pgtype.UUID `json:"customer_id"`
+	CompanyID  pgtype.UUID `json:"company_id"`
+}
+
+type GetCustomerPaymentsSummaryRow struct {
+	PaymentsCount int64              `json:"payments_count"`
+	TotalPaid     float64            `json:"total_paid"`
+	LastPaymentAt pgtype.Timestamptz `json:"last_payment_at"`
+}
+
+// Totais do histórico de pagamentos (mesma base de ListCustomerPayments). Sem
+// linha quando o cliente não é da empresa.
+func (q *Queries) GetCustomerPaymentsSummary(ctx context.Context, arg GetCustomerPaymentsSummaryParams) (GetCustomerPaymentsSummaryRow, error) {
+	row := q.db.QueryRow(ctx, getCustomerPaymentsSummary, arg.CustomerID, arg.CompanyID)
+	var i GetCustomerPaymentsSummaryRow
+	err := row.Scan(&i.PaymentsCount, &i.TotalPaid, &i.LastPaymentAt)
+	return i, err
+}
+
 const getCustomerProfile = `-- name: GetCustomerProfile :one
 SELECT c.id,
     c.full_name::text AS full_name,
@@ -456,6 +505,110 @@ func (q *Queries) ListCustomerOpenInstallments(ctx context.Context, arg ListCust
 			&i.TotalAmount,
 			&i.Balance,
 			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCustomerPayments = `-- name: ListCustomerPayments :many
+WITH payments AS (
+    -- Venda paga na hora: o que entrou, sem a parte coberta por vale-troca
+    -- Venda a prazo: só a entrada; o resto aparece quando as parcelas são pagas
+    SELECT s.id,
+        CASE WHEN s.payment_method = 'installments' THEN 'down_payment' ELSE 'sale' END AS kind,
+        s.created_at AS paid_at,
+        CASE
+            WHEN s.payment_method = 'installments' THEN s.down_payment
+            ELSE s.total_amount - s.credit_amount
+        END AS amount,
+        CASE WHEN s.payment_method = 'installments' THEN '' ELSE s.payment_method::text END AS payment_method,
+        '' AS payment_method_name,
+        s.created_by AS user_id,
+        '' AS notes
+    FROM sales s
+    WHERE s.customer_id = $3
+        AND s.company_id = $4
+        AND s.deleted_at IS NULL
+        AND s.status <> 'canceled'
+    UNION ALL
+    SELECT ph.id,
+        'installment',
+        ph.payment_date,
+        ph.amount_paid,
+        COALESCE(pm.type::text, ''),
+        COALESCE(pm.name, ''),
+        ph.user_id,
+        COALESCE(ph.notes, '')
+    FROM payment_history ph
+        LEFT JOIN payment_methods pm ON pm.id = ph.payment_method_id
+    WHERE ph.customer_id = $3
+        AND ph.company_id = $4
+)
+SELECT p.id,
+    p.kind::text AS kind,
+    p.paid_at::timestamptz AS paid_at,
+    p.amount::float8 AS amount,
+    p.payment_method::text AS payment_method,
+    p.payment_method_name::text AS payment_method_name,
+    COALESCE(u.name, '')::text AS user_name,
+    p.notes::text AS notes
+FROM payments p
+    LEFT JOIN users u ON u.id = p.user_id
+WHERE p.amount > 0
+ORDER BY p.paid_at DESC, p.id
+LIMIT $2 OFFSET $1
+`
+
+type ListCustomerPaymentsParams struct {
+	RowOffset  int32       `json:"row_offset"`
+	RowLimit   int32       `json:"row_limit"`
+	CustomerID pgtype.UUID `json:"customer_id"`
+	CompanyID  pgtype.UUID `json:"company_id"`
+}
+
+type ListCustomerPaymentsRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	Kind              string             `json:"kind"`
+	PaidAt            pgtype.Timestamptz `json:"paid_at"`
+	Amount            float64            `json:"amount"`
+	PaymentMethod     string             `json:"payment_method"`
+	PaymentMethodName string             `json:"payment_method_name"`
+	UserName          string             `json:"user_name"`
+	Notes             string             `json:"notes"`
+}
+
+// Tudo que o cliente pagou, do mais recente para o mais antigo. Segue a regra do
+// resumo do caixa: payment_history só tem os recebimentos de crediário, então as
+// vendas à vista e as entradas vêm de sales.
+func (q *Queries) ListCustomerPayments(ctx context.Context, arg ListCustomerPaymentsParams) ([]ListCustomerPaymentsRow, error) {
+	rows, err := q.db.Query(ctx, listCustomerPayments,
+		arg.RowOffset,
+		arg.RowLimit,
+		arg.CustomerID,
+		arg.CompanyID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCustomerPaymentsRow{}
+	for rows.Next() {
+		var i ListCustomerPaymentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.PaidAt,
+			&i.Amount,
+			&i.PaymentMethod,
+			&i.PaymentMethodName,
+			&i.UserName,
+			&i.Notes,
 		); err != nil {
 			return nil, err
 		}

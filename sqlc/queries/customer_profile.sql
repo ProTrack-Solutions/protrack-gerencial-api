@@ -279,3 +279,84 @@ WHERE s.customer_id = sqlc.arg(customer_id)
     AND s.status <> 'canceled'
 ORDER BY s.created_at
 LIMIT 2000;
+
+-- name: ListCustomerPayments :many
+-- Tudo que o cliente pagou, do mais recente para o mais antigo. Segue a regra do
+-- resumo do caixa: payment_history só tem os recebimentos de crediário, então as
+-- vendas à vista e as entradas vêm de sales.
+WITH payments AS (
+    -- Venda paga na hora: o que entrou, sem a parte coberta por vale-troca
+    -- Venda a prazo: só a entrada; o resto aparece quando as parcelas são pagas
+    SELECT s.id,
+        CASE WHEN s.payment_method = 'installments' THEN 'down_payment' ELSE 'sale' END AS kind,
+        s.created_at AS paid_at,
+        CASE
+            WHEN s.payment_method = 'installments' THEN s.down_payment
+            ELSE s.total_amount - s.credit_amount
+        END AS amount,
+        CASE WHEN s.payment_method = 'installments' THEN '' ELSE s.payment_method::text END AS payment_method,
+        '' AS payment_method_name,
+        s.created_by AS user_id,
+        '' AS notes
+    FROM sales s
+    WHERE s.customer_id = sqlc.arg(customer_id)
+        AND s.company_id = sqlc.arg(company_id)
+        AND s.deleted_at IS NULL
+        AND s.status <> 'canceled'
+    UNION ALL
+    SELECT ph.id,
+        'installment',
+        ph.payment_date,
+        ph.amount_paid,
+        COALESCE(pm.type::text, ''),
+        COALESCE(pm.name, ''),
+        ph.user_id,
+        COALESCE(ph.notes, '')
+    FROM payment_history ph
+        LEFT JOIN payment_methods pm ON pm.id = ph.payment_method_id
+    WHERE ph.customer_id = sqlc.arg(customer_id)
+        AND ph.company_id = sqlc.arg(company_id)
+)
+SELECT p.id,
+    p.kind::text AS kind,
+    p.paid_at::timestamptz AS paid_at,
+    p.amount::float8 AS amount,
+    p.payment_method::text AS payment_method,
+    p.payment_method_name::text AS payment_method_name,
+    COALESCE(u.name, '')::text AS user_name,
+    p.notes::text AS notes
+FROM payments p
+    LEFT JOIN users u ON u.id = p.user_id
+WHERE p.amount > 0
+ORDER BY p.paid_at DESC, p.id
+LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
+
+-- name: GetCustomerPaymentsSummary :one
+-- Totais do histórico de pagamentos (mesma base de ListCustomerPayments). Sem
+-- linha quando o cliente não é da empresa.
+WITH payments AS (
+    SELECT s.created_at AS paid_at,
+        CASE
+            WHEN s.payment_method = 'installments' THEN s.down_payment
+            ELSE s.total_amount - s.credit_amount
+        END AS amount
+    FROM sales s
+    WHERE s.customer_id = sqlc.arg(customer_id)
+        AND s.company_id = sqlc.arg(company_id)
+        AND s.deleted_at IS NULL
+        AND s.status <> 'canceled'
+    UNION ALL
+    SELECT ph.payment_date,
+        ph.amount_paid
+    FROM payment_history ph
+    WHERE ph.customer_id = sqlc.arg(customer_id)
+        AND ph.company_id = sqlc.arg(company_id)
+)
+SELECT COUNT(p.amount) AS payments_count,
+    COALESCE(SUM(p.amount), 0)::float8 AS total_paid,
+    MAX(p.paid_at)::timestamptz AS last_payment_at
+FROM customers c
+    LEFT JOIN payments p ON p.amount > 0
+WHERE c.id = sqlc.arg(customer_id)
+    AND c.company_id = sqlc.arg(company_id)
+GROUP BY c.id;
