@@ -133,6 +133,37 @@ func (h *Handler) Profile(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// Payments godoc
+// @Summary      Histórico de pagamentos do cliente: vendas à vista, entradas e crediário
+// @Tags         customers
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "ID do cliente"
+// @Param        query query domain.PaymentsParams false "Paginação"
+// @Success      200 {object} domain.PaymentsResponse
+// @Router       /customers/{id}/payments [get]
+func (h *Handler) Payments(c *gin.Context) {
+	companyId, _, ok := identity(c)
+	if !ok {
+		return
+	}
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	var params domain.PaymentsParams
+	if err := c.ShouldBindQuery(&params); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	resp, err := h.service.Payments(c.Request.Context(), companyId, id, params)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 func (h *Handler) setActive(c *gin.Context, active bool) {
 	companyId, userId, ok := identity(c)
 	if !ok {

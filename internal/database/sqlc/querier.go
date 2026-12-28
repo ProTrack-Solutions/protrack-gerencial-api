@@ -227,6 +227,9 @@ type Querier interface {
 	GetCustomerCredit(ctx context.Context, arg GetCustomerCreditParams) (GetCustomerCreditRow, error)
 	GetCustomerDebtSummary(ctx context.Context, customerID pgtype.UUID) (GetCustomerDebtSummaryRow, error)
 	GetCustomerForCredit(ctx context.Context, arg GetCustomerForCreditParams) (GetCustomerForCreditRow, error)
+	// Totais do histórico de pagamentos (mesma base de ListCustomerPayments). Sem
+	// linha quando o cliente não é da empresa.
+	GetCustomerPaymentsSummary(ctx context.Context, arg GetCustomerPaymentsSummaryParams) (GetCustomerPaymentsSummaryRow, error)
 	GetCustomerProfile(ctx context.Context, arg GetCustomerProfileParams) (GetCustomerProfileRow, error)
 	GetCustomersPerformanceSummary(ctx context.Context, companyID pgtype.UUID) (GetCustomersPerformanceSummaryRow, error)
 	GetDepartmentById(ctx context.Context, id pgtype.UUID) (Department, error)
@@ -365,6 +368,10 @@ type Querier interface {
 	ListCompanySettings(ctx context.Context, companyID pgtype.UUID) ([]CompanySetting, error)
 	ListCustomerCreditMovements(ctx context.Context, arg ListCustomerCreditMovementsParams) ([]ListCustomerCreditMovementsRow, error)
 	ListCustomerOpenInstallments(ctx context.Context, arg ListCustomerOpenInstallmentsParams) ([]ListCustomerOpenInstallmentsRow, error)
+	// Tudo que o cliente pagou, do mais recente para o mais antigo. Segue a regra do
+	// resumo do caixa: payment_history só tem os recebimentos de crediário, então as
+	// vendas à vista e as entradas vêm de sales.
+	ListCustomerPayments(ctx context.Context, arg ListCustomerPaymentsParams) ([]ListCustomerPaymentsRow, error)
 	// Itens comprados pelo cliente, já sem o que ele devolveu (base do perfil de compra)
 	ListCustomerPurchasedItems(ctx context.Context, arg ListCustomerPurchasedItemsParams) ([]ListCustomerPurchasedItemsRow, error)
 	ListCustomerRecentSales(ctx context.Context, arg ListCustomerRecentSalesParams) ([]ListCustomerRecentSalesRow, error)
