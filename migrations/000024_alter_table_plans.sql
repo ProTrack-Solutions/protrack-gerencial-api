@@ -1,0 +1,11 @@
+-- +goose Up
+ALTER TABLE plans
+  ADD COLUMN highlight BOOLEAN DEFAULT FALSE NOT NULL,
+  ADD COLUMN icon VARCHAR(255) DEFAULT 'check' NOT NULL,
+  ADD COLUMN external_price_id VARCHAR(255) NOT NULL;
+
+-- +goose Down
+ALTER TABLE plans
+  DROP COLUMN IF EXISTS highlight,
+  DROP COLUMN IF EXISTS icon;
+  DROP COLUMN IF EXISTS external_price_id;

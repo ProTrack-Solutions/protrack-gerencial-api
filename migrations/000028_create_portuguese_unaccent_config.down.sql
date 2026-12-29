@@ -1,1 +1,0 @@
-DROP TEXT SEARCH CONFIGURATION IF EXISTS portuguese_unaccent;
