@@ -1,3 +1,4 @@
+-- +goose Up
 -- Notificações push do app. Um token por usuário: o app só aceita uma sessão
 -- por usuário, então o aparelho do último login substitui o anterior.
 CREATE TABLE IF NOT EXISTS user_push_tokens (
@@ -15,7 +16,12 @@ CREATE TABLE IF NOT EXISTS user_push_tokens (
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS push_sent_at TIMESTAMPTZ NULL;
 
 -- Avisos que já estavam no ar não viram notificação; os agendados, sim.
-UPDATE announcements SET push_sent_at = NOW() WHERE starts_at <= NOW();
+UPDATE announcements SET push_sent_at = NOW() WHERE starts_at <= NOW() AND push_sent_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_announcements_push_pending ON announcements (starts_at)
     WHERE push_sent_at IS NULL AND is_active AND deleted_at IS NULL;
+
+-- +goose Down
+DROP INDEX IF EXISTS idx_announcements_push_pending;
+ALTER TABLE announcements DROP COLUMN IF EXISTS push_sent_at;
+DROP TABLE IF EXISTS user_push_tokens;
