@@ -1,5 +1,22 @@
 # protrack-api
 
+## Migrations
+
+As migrations ficam em `migrations/` e são aplicadas com o
+[goose](https://github.com/pressly/goose) antes de a API subir.
+
+```sh
+go run ./cmd/migrate create nome_da_migration  # cria o arquivo com timestamp
+go run ./cmd/migrate                           # aplica as pendentes
+```
+
+- Sempre crie pelo comando: o timestamp evita conflito de número entre branches.
+- Migrations mergeadas fora de ordem também são aplicadas. Se uma depende de
+  outra, a dependência precisa ser mergeada antes.
+- Não edite uma migration que já foi aplicada; crie uma nova.
+- Blocos com `$$` (functions, `DO`) ficam entre `-- +goose StatementBegin` e
+  `-- +goose StatementEnd`.
+
 ## License
 
 This project is made available for portfolio and educational purposes. 
