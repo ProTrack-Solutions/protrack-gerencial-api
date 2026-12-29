@@ -44,6 +44,10 @@ type Querier interface {
 	CancelAccountsReceivableBySaleId(ctx context.Context, arg CancelAccountsReceivableBySaleIdParams) error
 	CancelPurchaseBills(ctx context.Context, arg CancelPurchaseBillsParams) error
 	CancelSubscription(ctx context.Context, id pgtype.UUID) error
+	// Reserva os avisos que entraram no ar e ainda não foram notificados. O SKIP
+	// LOCKED impede que duas instâncias da API enviem o mesmo aviso. O limite de
+	// 24h evita notificar aviso velho depois de uma parada longa.
+	ClaimAnnouncementsToPush(ctx context.Context) ([]ClaimAnnouncementsToPushRow, error)
 	CloseCashSession(ctx context.Context, arg CloseCashSessionParams) (CashSession, error)
 	ClosePurchaseOrder(ctx context.Context, arg ClosePurchaseOrderParams) error
 	ContSalesPendingAndOverdue(ctx context.Context, companyID pgtype.UUID) (int64, error)
@@ -161,6 +165,7 @@ type Querier interface {
 	DeleteProduct(ctx context.Context, arg DeleteProductParams) (int64, error)
 	DeleteProductCategory(ctx context.Context, arg DeleteProductCategoryParams) error
 	DeletePurchaseOrderItems(ctx context.Context, orderID pgtype.UUID) error
+	DeletePushTokens(ctx context.Context, tokens []string) error
 	DeleteSale(ctx context.Context, arg DeleteSaleParams) error
 	DeleteSaleItem(ctx context.Context, id pgtype.UUID) error
 	DeleteSubscriptionPaymentMethod(ctx context.Context, id pgtype.UUID) error
@@ -440,6 +445,7 @@ type Querier interface {
 	ListPurchaseReceiptItems(ctx context.Context, receiptID pgtype.UUID) ([]ListPurchaseReceiptItemsRow, error)
 	ListPurchaseReceiptItemsByOrder(ctx context.Context, orderID pgtype.UUID) ([]ListPurchaseReceiptItemsByOrderRow, error)
 	ListPurchaseReceipts(ctx context.Context, orderID pgtype.UUID) ([]ListPurchaseReceiptsRow, error)
+	ListPushTokensByCompanies(ctx context.Context, companyIds []pgtype.UUID) ([]ListPushTokensByCompaniesRow, error)
 	// Últimas entradas e saídas misturadas, para o extrato da tela
 	ListRecentCashMovements(ctx context.Context, arg ListRecentCashMovementsParams) ([]ListRecentCashMovementsRow, error)
 	// Itens da venda com o que já foi devolvido. net_total é o valor pago pela
@@ -581,8 +587,12 @@ type Querier interface {
 	// Parcela zerada pela devolução: sem nada pago ela é cancelada; com pagamento
 	// parcial fica quitada
 	ReduceReceivableForReturn(ctx context.Context, arg ReduceReceivableForReturnParams) error
+	// Devolve os avisos para a fila quando nenhum envio foi aceito.
+	ReleaseAnnouncementsPush(ctx context.Context, ids []pgtype.UUID) error
 	// Devolve o uso reservado quando o cadastro falha depois da reserva.
 	ReleasePlanInvite(ctx context.Context, id pgtype.UUID) error
+	// O aparelho trocou de usuário: o token sai da conta anterior.
+	ReleasePushToken(ctx context.Context, arg ReleasePushTokenParams) error
 	// Desativa uma variação sem saldo (exclusão lógica, o histórico continua)
 	RemoveGridVariation(ctx context.Context, arg RemoveGridVariationParams) (int64, error)
 	RemoveModuleFromDepartment(ctx context.Context, arg RemoveModuleFromDepartmentParams) error
@@ -693,6 +703,7 @@ type Querier interface {
 	UpsertCompanyWhatsAppConfig(ctx context.Context, arg UpsertCompanyWhatsAppConfigParams) (CompanyWhatsappConfig, error)
 	UpsertLabelTemplate(ctx context.Context, arg UpsertLabelTemplateParams) error
 	UpsertMonthlyUsage(ctx context.Context, arg UpsertMonthlyUsageParams) (WhatsappUsageMonthly, error)
+	UpsertPushToken(ctx context.Context, arg UpsertPushTokenParams) error
 	UserTookPartInCashSession(ctx context.Context, arg UserTookPartInCashSessionParams) (bool, error)
 }
 

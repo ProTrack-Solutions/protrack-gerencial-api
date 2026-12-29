@@ -35,6 +35,28 @@ func (tb *TokenBlacklist) GetSession(ctx context.Context, userID, aud string) (s
 	return sid, nil
 }
 
+// GetSessions devolve a sessão ativa de vários usuários; quem não tem fica de fora
+func (tb *TokenBlacklist) GetSessions(ctx context.Context, userIDs []string, aud string) (map[string]string, error) {
+	sessions := make(map[string]string, len(userIDs))
+	if len(userIDs) == 0 {
+		return sessions, nil
+	}
+	keys := make([]string, len(userIDs))
+	for i, id := range userIDs {
+		keys[i] = sessionKey(id, aud)
+	}
+	values, err := tb.client.MGet(ctx, keys...).Result()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read sessions: %w", err)
+	}
+	for i, value := range values {
+		if sid, ok := value.(string); ok {
+			sessions[userIDs[i]] = sid
+		}
+	}
+	return sessions, nil
+}
+
 // TouchSession estende a validade da sessão na renovação do token
 func (tb *TokenBlacklist) TouchSession(ctx context.Context, userID, aud string, ttl time.Duration) error {
 	return tb.client.Expire(ctx, sessionKey(userID, aud), ttl).Err()
