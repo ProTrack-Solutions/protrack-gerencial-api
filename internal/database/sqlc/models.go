@@ -597,20 +597,21 @@ type AccountsReceivable struct {
 }
 
 type Announcement struct {
-	ID        pgtype.UUID        `json:"id"`
-	CompanyID pgtype.UUID        `json:"company_id"`
-	Title     string             `json:"title"`
-	Content   string             `json:"content"`
-	Type      AnnouncementType   `json:"type"`
-	StartsAt  pgtype.Timestamptz `json:"starts_at"`
-	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
-	IsActive  bool               `json:"is_active"`
-	CreatedBy pgtype.UUID        `json:"created_by"`
-	UpdatedBy pgtype.UUID        `json:"updated_by"`
-	DeletedBy pgtype.UUID        `json:"deleted_by"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
+	ID         pgtype.UUID        `json:"id"`
+	CompanyID  pgtype.UUID        `json:"company_id"`
+	Title      string             `json:"title"`
+	Content    string             `json:"content"`
+	Type       AnnouncementType   `json:"type"`
+	StartsAt   pgtype.Timestamptz `json:"starts_at"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	IsActive   bool               `json:"is_active"`
+	CreatedBy  pgtype.UUID        `json:"created_by"`
+	UpdatedBy  pgtype.UUID        `json:"updated_by"`
+	DeletedBy  pgtype.UUID        `json:"deleted_by"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
+	PushSentAt pgtype.Timestamptz `json:"push_sent_at"`
 }
 
 type BillCategory struct {
@@ -1280,6 +1281,15 @@ type User struct {
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt    pgtype.Timestamptz `json:"deleted_at"`
 	AnonymizedAt pgtype.Timestamptz `json:"anonymized_at"`
+}
+
+type UserPushToken struct {
+	UserID    pgtype.UUID        `json:"user_id"`
+	Token     string             `json:"token"`
+	Platform  string             `json:"platform"`
+	SessionID string             `json:"session_id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Vendor struct {

@@ -68,6 +68,9 @@ type Config struct {
 	// Dias entre a exclusão e a anonimização dos dados pessoais (LGPD).
 	// Vazio ou inválido: 90.
 	PrivacyRetentionDays int
+
+	// Só é preciso com a segurança reforçada de push ligada na Expo.
+	ExpoAccessToken string
 }
 
 func LoadConfig() (*Config, error) {
@@ -116,6 +119,7 @@ func LoadConfig() (*Config, error) {
 		MetaAppSecret:                getEnv("META_APP_SECRET"),
 		StripeWhatsappOveragePriceID: getEnv("STRIPE_WHATSAPP_OVERAGE_PRICE_ID"),
 		PrivacyRetentionDays:         getEnvInt("PRIVACY_RETENTION_DAYS", 90),
+		ExpoAccessToken:              getEnv("EXPO_ACCESS_TOKEN"),
 	}
 
 	return config, nil

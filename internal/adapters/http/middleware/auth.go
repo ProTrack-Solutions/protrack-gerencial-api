@@ -96,6 +96,8 @@ func AuthMiddleware(jwtManager *jwt.JWTManager, blacklist *cache.TokenBlacklist)
 		c.Set("company_id", claims.CompanyId)
 		c.Set("role", claims.Role)
 		c.Set("department_id", claims.DepartmentId)
+		c.Set("aud", aud)
+		c.Set("session_id", claims.SessionId)
 
 		c.Next()
 	}
