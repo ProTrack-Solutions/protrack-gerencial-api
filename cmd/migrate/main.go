@@ -1,19 +1,37 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"net/url"
 	"os"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
+	"github.com/pressly/goose/v3"
 
-	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
-	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/ProTrack-Solutions/protrack-api/internal/database/migrator"
 )
 
+const migrationsDir = "migrations"
+
+// Uso:
+//
+//	migrate               aplica as migrations pendentes
+//	migrate create <nome> cria uma migration nova, com timestamp no nome
 func main() {
+	if len(os.Args) > 1 {
+		if len(os.Args) != 3 || os.Args[1] != "create" {
+			log.Fatal("usage: migrate [create <name>]")
+		}
+		if err := goose.Create(nil, migrationsDir, os.Args[2], "sql"); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	// Carrega .env
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found")
@@ -27,20 +45,22 @@ func main() {
 		log.Fatal("DATABASE_URL not set and DB_* variables are incomplete")
 	}
 
-	m, err := migrate.New(
-		"file://migrations",
-		databaseURL,
-	)
+	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {
 		log.Fatal(err)
 	}
+	defer db.Close()
 
-	if err := m.Up(); err != nil {
-		if err == migrate.ErrNoChange {
-			log.Println("No migrations to apply")
-			return
-		}
+	results, err := migrator.Up(context.Background(), db, os.DirFS(migrationsDir))
+	if err != nil {
 		log.Fatal(err)
+	}
+	if len(results) == 0 {
+		log.Println("No migrations to apply")
+		return
+	}
+	for _, result := range results {
+		log.Println(result)
 	}
 
 	log.Println("✅ Migrations applied successfully")
